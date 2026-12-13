@@ -17,7 +17,7 @@ const UA = "IngatlanPro/1.1 (real estate listing organizer)";
 
 // Az adatbázisban ékezet nélkül tárolt városnevek román megfelelője
 // (ha a varosok táblában nincs nev_ro)
-const VAROS_RO = {
+const VAROS_RO = require("../lib/varosNev").tabla({
     Sepsiszentgyorgy: "Sfântu Gheorghe",
     Kezdivasarhely: "Târgu Secuiesc",
     Kovaszna: "Covasna",
@@ -27,8 +27,9 @@ const VAROS_RO = {
     Gyergyoszentmiklos: "Gheorgheni",
     Brasso: "Brașov",
     Marosvasarhely: "Târgu Mureș",
-    Kolozsvar: "Cluj-Napoca"
-};
+    Kolozsvar: "Cluj-Napoca",
+    Deva: "Deva"
+});
 
 // Távolság km-ben (két [hosszúság, szélesség] pont között)
 function km(x1, y1, x2, y2) {
@@ -154,6 +155,36 @@ async function keresLista(szoveg, opts = {}) {
 
     return jo;
 
+}
+
+// Egy város közepe (új városnál, Admin → Városok).
+//  Korábban az első találatot vettük – ez gyakran a város KÖZIGAZGATÁSI határának
+//  közepe volt (Kovászna: a hegyekben, ~11 km-re a várostól), és ettől a város
+//  minden hirdetése "a várostól távol" lett. Most a település pontját (place:
+//  city / town) keressük, és ha a megye ismert, csak abban.
+//  -> { x, y, megye, sugarKm } vagy null
+async function varosKozep(nev, megye) {
+    nev = String(nev || "").trim();
+    if (nev.length < 2) return null;
+    const lista = [];
+    const hozzaad = v => (Array.isArray(v) ? v : []).forEach(t => lista.push(t));
+    const strukt = { city: nev, country: "Romania", limit: "8" };
+    if (megye) strukt.county = megye;
+    hozzaad(await nominatim("search", strukt));
+    if (!lista.length) hozzaad(await nominatim("search", { q: [nev, megye, "Romania"].filter(Boolean).join(", "), featureType: "settlement", limit: "8" }));
+    let jo = lista.filter(t => isFinite(Number(t.lon)) && isFinite(Number(t.lat)));
+    if (megye) {
+        const m = ekezetNelkul(megye).replace(/^judetul\s+/, "");
+        const megyeben = jo.filter(t => t.address && t.address.county && ekezetNelkul(t.address.county).includes(m));
+        if (megyeben.length) jo = megyeben;
+    }
+    const TELEPULES = ["city", "town", "municipality", "village"];
+    const rang = t => (t.category === "place" && TELEPULES.includes(t.type) ? 0 : t.category === "place" ? 1 : 2);
+    jo.sort((a, b) => rang(a) - rang(b));
+    const t = jo[0];
+    if (!t) return null;
+    const sugarKm = t.type === "city" ? 8 : t.type === "town" ? 5 : t.type === "village" ? 3 : 6;
+    return { x: Number(t.lon), y: Number(t.lat), megye: (t.address && t.address.county) || null, sugarKm };
 }
 
 function ekezetNelkul(s) {
@@ -390,6 +421,6 @@ async function forditott(x, y) {
 }
 
 module.exports = {
-    geocode, keres, keresLista, forditott, km, doboz, VAROS_RO,
+    geocode, keres, keresLista, forditott, km, doboz, VAROS_RO, varosKozep,
     utca, utcaTav, utcaPont, vonalTav, vonalPont, vonalKozep, csoportok, nominatim, talalat
 };

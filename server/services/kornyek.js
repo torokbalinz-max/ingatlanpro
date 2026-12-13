@@ -26,27 +26,27 @@ const textParse = require("./textParse");
 const geo = require("./geocode");
 
 // Az alapvárosok magyar neve (az adatbázisban ékezet nélkül vannak)
-const MAGYAR_NEV = {
+const MAGYAR_NEV = require("../lib/varosNev").tabla({
     Sepsiszentgyorgy: "Sepsiszentgyörgy", Kezdivasarhely: "Kézdivásárhely", Kovaszna: "Kovászna",
     Baroth: "Barót", Csikszereda: "Csíkszereda", Szekelyudvarhely: "Székelyudvarhely",
     Gyergyoszentmiklos: "Gyergyószentmiklós", Brasso: "Brassó", Marosvasarhely: "Marosvásárhely",
     Kolozsvar: "Kolozsvár", Deva: "Déva"
-};
+});
 
 // A város más írásmódjai a hirdetésekben (nem települések!)
-const ROVID_NEVEK = {
+const ROVID_NEVEK = require("../lib/varosNev").tabla({
     Sepsiszentgyorgy: ["Sf. Gheorghe", "Sf.Gheorghe", "Sf Gheorghe", "Sfantu Gheorghe", "Sf.Gh.", "Szentgyörgy"],
     Kezdivasarhely: ["Tg. Secuiesc", "Tg Secuiesc", "Targu Secuiesc"],
     Csikszereda: ["M. Ciuc", "Miercurea-Ciuc"],
     Marosvasarhely: ["Tg. Mures", "Tg Mures", "Targu Mures"],
-    Kolozsvar: ["Cluj"]
-};
+    Kolozsvar: ["Cluj", "Cluj Napoca", "Cluj-Napoca"]
+});
 
 // A városon belüli helynevek, amiket a hirdetések néha "településnek" írnak
-const VAROSI_HELYEK = {
+const VAROSI_HELYEK = require("../lib/varosNev").tabla({
     Sepsiszentgyorgy: ["Salomer", "Szalomer", "Őrkő", "Örkő", "Orko", "Lunca Oltului", "Olt-part", "Simeria Veche",
         "Dealul Bunica", "Dealul Partizanilor", "Kilyéni út", "Garii", "Gării", "Ciucului"]
-};
+});
 
 const KORNYEK_NEV = /(?:^|[^a-z])(?:kornyek\w*|imprejurimi\w*|surrounding\w*|area|zona metropolitana|metropolitan\w*)(?:[^a-z]|$)/;
 

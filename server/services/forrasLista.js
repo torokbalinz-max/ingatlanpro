@@ -43,6 +43,12 @@ const FORRAS_REND = { olx: 0, storia: 1, publi24: 2, imoradar24: 3, egyeb: 4 };
 
 let futo = null;      // a futó (várost / mindent) beolvasó feladat
 
+// A lista végéig olvasunk. Korábban az alap korlát (12 oldal / 400 hirdetés) állította
+// meg: egy ~200-nál több hirdetéses lista (Brassó, Kolozsvár, de már Sepsiszentgyörgy
+// lakásai is: 17 oldal) vége sosem jött be, és a lista sosem lett "teljes", így a
+// levett hirdetések sem kerültek le (2026-12-13)
+const TELJES_LISTA = { maxOldal: 300, maxHirdetes: 9000 };
+
 function forrasLinkbol(url) {
     const s = String(url || "").toLowerCase();
     if (s.includes("olx.ro")) return "olx";
@@ -184,7 +190,7 @@ async function sorFuttat(sor, job) {
     // --- Imoradar24 / saját lista ---
     await importer.kihagyBeallit(job, sor.varos, sor.tipus, sor.ugylet);
     job.listaInfo = {};
-    await importer.futtat(job, [sor.url], { varos: sor.varos, tipus: sor.tipus, ugylet: sor.ugylet, kerulet: sor.kerulet || null }, { utoMunkaNelkul: true });
+    await importer.futtat(job, [sor.url], { varos: sor.varos, tipus: sor.tipus, ugylet: sor.ugylet, kerulet: sor.kerulet || null }, { utoMunkaNelkul: true, ...TELJES_LISTA });
     job.allapot = "fut"; job.vege = null;
     const info = job.listaInfo[sor.url] || {};
 
@@ -196,7 +202,7 @@ async function sorFuttat(sor, job) {
             importer.naplo(job, { eredmeny: "link_csere", url: uj, uzenet: `A régi link (${sor.url}) már nem él – kicseréltem.` });
             const s2 = { ...sor, url: uj };
             job.listaInfo = {};
-            await importer.futtat(job, [uj], { varos: sor.varos, tipus: sor.tipus, ugylet: sor.ugylet, kerulet: sor.kerulet || null }, { utoMunkaNelkul: true });
+            await importer.futtat(job, [uj], { varos: sor.varos, tipus: sor.tipus, ugylet: sor.ugylet, kerulet: sor.kerulet || null }, { utoMunkaNelkul: true, ...TELJES_LISTA });
             job.allapot = "fut"; job.vege = null;
             const i2 = job.listaInfo[uj] || {};
             return kesz("ok", `Új link (a régi már nem élt): ${uj}`, i2.osszes || 0);
@@ -220,7 +226,7 @@ function futtat(opts = {}) {
     job.sorok = [];
     futo = job;
 
-    job.promise = (async () => {
+    job.promise = require("../lib/ebrenTart").alatt((async () => {
         try {
             const felt = ["aktiv"];
             const p = [];
@@ -230,8 +236,11 @@ function futtat(opts = {}) {
             if (opts.ugylet) { p.push(opts.ugylet); felt.push(`ugylet = $${p.length}`); }
             if (!opts.ids && !opts.varos && opts.mind) {
                 // minden város, amelyiknek már vannak forrásai (vagy hirdetései)
-                const v = await db.query(`SELECT DISTINCT COALESCE(v.anyavaros, v.nev) AS nev FROM varosok v
-                    WHERE EXISTS (SELECT 1 FROM figyelt_oldalak f WHERE f.varos = v.nev) OR EXISTS (SELECT 1 FROM ingatlanok i WHERE i.varos = v.nev AND i.statusz = 'aktiv')`);
+                // Minden önálló város (a "<város> és környéke" városok az anyavárosuk listájában vannak).
+                // Korábban csak azok, amelyeknek már volt forrása vagy hirdetése – egy frissen
+                // felvett (még üres) város így sosem került sorra. Az "anyavaros" üres szöveg is
+                // lehet (önálló város) – a COALESCE ezt nem kezelte.
+                const v = await db.query(`SELECT nev FROM varosok WHERE COALESCE(anyavaros, '') = ''`);
                 for (const x of v.rows) await biztosit(x.nev);
             }
             const r = await db.query(`SELECT * FROM figyelt_oldalak WHERE ${felt.join(" AND ")}`, p);
@@ -257,7 +266,7 @@ function futtat(opts = {}) {
         }
         job.vege = new Date().toISOString();
         return job;
-    })();
+    })());
 
     return job;
 

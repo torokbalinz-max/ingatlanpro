@@ -177,13 +177,15 @@ function olxElem(o) {
 }
 
 // Egy város (OLX city_id) egy alkategóriája – az összes oldal.
-//  -> { elemek, teljes, ossz }
-async function olxKategoria(cityId, katId) {
+//  ar: { tol, ig } – ársáv (az OLX "filter_float_price" szűrője), null = mind
+//  -> { nyers, teljes, ossz, kapott }
+async function olxKategoriaResz(cityId, katId, ar = null) {
     const elemek = new Map();
     let ossz = null;
     const LIMIT = 40;
+    const arSzuro = ar ? `&filter_float_price:from=${ar.tol}` + (ar.ig !== null ? `&filter_float_price:to=${ar.ig}` : "") : "";
     for (let offset = 0; offset < 1000; offset += LIMIT) {
-        const j = await getJson(`https://www.olx.ro/api/v1/offers/?offset=${offset}&limit=${LIMIT}&category_id=${katId}&city_id=${cityId}`, "olx.ro");
+        const j = await getJson(`https://www.olx.ro/api/v1/offers/?offset=${offset}&limit=${LIMIT}&category_id=${katId}&city_id=${cityId}${arSzuro}`, "olx.ro");
         const meta = j && j.metadata;
         if (meta && Number.isFinite(Number(meta.total_elements))) ossz = Number(meta.total_elements);
         const d = (j && j.data) || [];
@@ -196,6 +198,51 @@ async function olxKategoria(cityId, katId) {
     const kapott = elemek.size;
     const teljes = ossz !== null && ossz < 1000 && kapott >= Math.floor(ossz * 0.97);
     return { nyers: [...elemek.values()], teljes, ossz, kapott };
+}
+
+//  Az alkategória egésze. Ha 1000-nél több hirdetés van (nagyváros: Brassó lakásai),
+//  az OLX egy lekérdezésben nem adja ki mindet – ilyenkor ársávokra bontjuk, és a
+//  sávokat (szükség szerint tovább felezve) egyenként olvassuk végig. Ha az OLX a
+//  szűrőt nem venné figyelembe (a sáv ugyanannyit mond, mint az egész), marad az
+//  első 1000, "nem teljes" jelöléssel (a hiányzókat ilyenkor nem vesszük le).
+const AR_SAVOK = [0, 20000, 40000, 60000, 80000, 100000, 130000, 170000, 250000, 400000, null];
+
+async function olxKategoria(cityId, katId) {
+
+    const egesz = await olxKategoriaResz(cityId, katId);
+    if (egesz.teljes || !(egesz.ossz >= 1000)) return egesz;
+
+    const elemek = new Map(egesz.nyers.map(o => [o.id, o]));
+    let mindTeljes = true;
+
+    const sav = async (tol, ig, melyseg) => {
+        await sleep(KESLELTETES);
+        const r = await olxKategoriaResz(cityId, katId, { tol, ig });
+        if (r.ossz !== null && r.ossz >= egesz.ossz) throw new Error("olx_arszuro_nem_mukodik");
+        r.nyers.forEach(o => elemek.set(o.id, o));
+        if (r.teljes || !(r.ossz >= 1000)) { if (!r.teljes) mindTeljes = false; return; }
+        // még mindig túl sok: felezzük (legfeljebb 4 szintig)
+        if (melyseg >= 4 || ig === null || ig - tol < 2000) { mindTeljes = false; return; }
+        const kozep = Math.round((tol + ig) / 2);
+        await sav(tol, kozep, melyseg + 1);
+        await sav(kozep + 1, ig, melyseg + 1);
+    };
+
+    try {
+        for (let i = 0; i < AR_SAVOK.length - 1; i++) {
+            const tol = AR_SAVOK[i] === 0 ? 0 : AR_SAVOK[i] + 1;
+            await sav(tol, AR_SAVOK[i + 1], 0);
+        }
+    } catch (e) {
+        if (e.tiltas) throw e;
+        return egesz;
+    }
+
+    // Teljes, ha a sávokból összejött az OLX szerinti összes (ár nélküli hirdetés is lehet)
+    const kapott = elemek.size;
+    const teljes = mindTeljes && kapott >= Math.floor(egesz.ossz * 0.97);
+    return { nyers: [...elemek.values()], teljes, ossz: egesz.ossz, kapott };
+
 }
 
 //  hely: { varosRo }  tipus / ugylet: null = mind

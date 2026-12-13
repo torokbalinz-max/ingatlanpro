@@ -28,6 +28,7 @@
 
 const db = require("../db/database");
 const geo = require("./geocode");
+const varosNev = require("../lib/varosNev");
 const textParse = require("./textParse");
 const districts = require("./districts");
 const helySzoveg = require("./helySzoveg");
@@ -81,21 +82,122 @@ async function varosAdat(varos) {
 
     if (!(v.x && v.y)) {
 
-        const nev = v.nev_ro || geo.VAROS_RO[varos] || varos;
-        const t = await geo.keres(nev, { megye: v.megye, fajta: "telepules" });
+        // Ismert város (ékezettel is): a beépített, ellenőrzött adat
+        const ismert = ismertVaros(varos);
+        const nev = v.nev_ro || (ismert && ismert.nev_ro) || geo.VAROS_RO[varos] || varos;
+        const t = ismert
+            ? { x: ismert.x, y: ismert.y, megye: ismert.megye, sugarKm: ismert.sugar_km }
+            : (await geo.varosKozep(nev, v.megye)) || (await geo.keres(nev, { megye: v.megye, fajta: "telepules" }));
 
         if (t) {
+            const sugar = v.sugar_km || t.sugarKm || 6;
             await db.query(
-                "UPDATE varosok SET x = $1, y = $2, megye = COALESCE(megye, $3), nev_ro = COALESCE(nev_ro, $4), sugar_km = COALESCE(sugar_km, 6) WHERE id = $5",
-                [t.x, t.y, t.megye, nev, v.id]
+                "UPDATE varosok SET x = $1, y = $2, megye = COALESCE(megye, $3), nev_ro = COALESCE(nev_ro, $4), sugar_km = COALESCE(sugar_km, $5) WHERE id = $6",
+                [t.x, t.y, t.megye, nev, sugar, v.id]
             );
-            v = { ...v, x: t.x, y: t.y, megye: v.megye || t.megye, nev_ro: v.nev_ro || nev, sugar_km: v.sugar_km || 6 };
+            v = { ...v, x: t.x, y: t.y, megye: v.megye || t.megye, nev_ro: v.nev_ro || nev, sugar_km: sugar };
             m.set(varos, v);
         }
 
     }
 
     return v.x && v.y ? { ...v, nev_ro: v.nev_ro || geo.VAROS_RO[varos] || varos, sugar_km: v.sugar_km || 6 } : null;
+
+}
+
+// A beépített (ellenőrzött) városadat a névhez – ékezettől függetlenül
+// (db/schema.js VAROS_ADAT: [név, román név, megye, x, y, sugár km])
+function ismertVaros(varos) {
+    const { VAROS_ADAT } = require("../db/schema");
+    const sor = (VAROS_ADAT || []).find(a => varosNev.egyezik(a[0], varos) || varosNev.egyezik(a[1], varos));
+    return sor ? { nev: sor[0], nev_ro: sor[1], megye: sor[2], x: sor[3], y: sor[4], sugar_km: sor[5] } : null;
+}
+
+//  Egyszeri javítás (2026-12-13): az ékezettel felvett városok (Kolozsvár, Kovászna)
+//  nem kapták meg a beépített adatokat, és a közepüket rosszul találta meg a
+//  címkereső (Kovászna: ~11 km-re a várostól) – a megye is lehetett rossz
+//  (Kolozsvár: "Cluj Napoca"). Ettől a hirdetéseik "a várostól távol" jelölést
+//  kaptak, és a hely-ellenőrzés máshová tette / törölte a pontjukat.
+//   1) az ismert városoknál: román név, megye, közép, méret a beépített adatból
+//      (a közepet csak akkor írjuk felül, ha 1,5 km-nél messzebb van)
+//   2) az érintett városok hirdetéseinél a "várostól távol" / "más utca" miatt
+//      áthelyezett pont vissza az eredetire (a forrásoldal pontja)
+//   3) az utcakeresés tárolt (rossz dobozban keresett) eredményei törlődnek
+//   4) a hely-ellenőrzés újrafut ezeken a városokon (már a jó középpel)
+//  -> a javított városok neve
+const VAROS_JAVITAS = "varos_javitas_v1";
+
+async function varosJavitas() {
+
+    const autofix = require("./autofix");
+    if (await autofix.beallitas(VAROS_JAVITAS).catch(() => null)) return [];
+
+    const r = await db.query("SELECT id, nev, nev_ro, megye, x, y, sugar_km FROM varosok WHERE COALESCE(anyavaros, '') = ''");
+    const javitott = [];
+
+    for (const v of r.rows) {
+
+        const a = ismertVaros(v.nev);
+        if (!a) continue;
+
+        const uj = {};
+        if (!v.nev_ro || varosNev.kulcs(v.nev_ro) !== varosNev.kulcs(a.nev_ro)) uj.nev_ro = a.nev_ro;
+        if (!v.megye || varosNev.kulcs(v.megye) !== varosNev.kulcs(a.megye)) uj.megye = a.megye;
+        if (!(v.x && v.y) || geo.km(Number(v.x), Number(v.y), a.x, a.y) > 1.5) { uj.x = a.x; uj.y = a.y; }
+        if (!(Number(v.sugar_km) >= a.sugar_km)) uj.sugar_km = a.sugar_km;
+
+        if (!Object.keys(uj).length) continue;
+
+        const k = Object.keys(uj);
+        await db.query(`UPDATE varosok SET ${k.map((x, i) => `${x} = $${i + 2}`).join(", ")} WHERE id = $1`, [v.id, ...k.map(x => uj[x])]);
+        console.log(`Város javítva: ${v.nev} –`, JSON.stringify(uj));
+
+        // A közép vagy a megye változott: a régi alapján hozott hely-döntések újra
+        if (uj.x || uj.megye || uj.sugar_km) javitott.push({ nev: v.nev, regiRo: v.nev_ro, ujRo: uj.nev_ro || v.nev_ro });
+
+    }
+
+    cacheUrit();
+
+    if (javitott.length) {
+
+        const nevek = javitott.map(j => j.nev);
+
+        // A "várostól távol" / "más utca" miatt áthelyezett (vagy hely nélkülire tett) pontok vissza
+        const vissza = await db.query(`
+            UPDATE ingatlanok SET
+                x = (hely_eredeti->>'x')::float, y = (hely_eredeti->>'y')::float,
+                hely_pontossag = COALESCE(NULLIF(hely_eredeti->>'pontossag', ''), 'pontos'),
+                hely_sugar = NULL, hely_forras = 'forras', hely_eredeti = NULL
+            WHERE (varos = ANY($1::text[]) OR varos_eredeti = ANY($1::text[]))
+              AND NOT COALESCE(hely_kezi, false) AND COALESCE(hely_forras, '') <> 'kezi'
+              AND hely_eredeti IS NOT NULL AND hely_eredeti->>'ok' IN ('varostol_tavol', 'utca_eltero')
+              AND (hely_eredeti->>'x') IS NOT NULL AND (hely_eredeti->>'y') IS NOT NULL`, [nevek]);
+        console.log(`Város javítás: ${vissza.rowCount} hirdetés pontja vissza az eredetire.`);
+
+        // Az utcák tárolt keresései ezekben a városokban (a rossz körben keresve "nincs" lett)
+        const ro = [...new Set(javitott.flatMap(j => [j.regiRo, j.ujRo]).filter(Boolean))];
+        for (const n of ro) await db.query("DELETE FROM geo_cache WHERE kulcs LIKE $1", ["utca2:" + n + "|%"]).catch(() => null);
+
+        // A városok forrás-linkjei (Admin → Források) újra a jó névből / megyéből
+        // (pl. az Imoradar24-en ".../kolozsvar" helyett ".../judetul-cluj/cluj-napoca")
+        try {
+            const fl = require("./forrasLista");
+            const sorok = await db.query("SELECT id FROM figyelt_oldalak WHERE auto AND varos = ANY($1::text[])", [nevek]);
+            for (const s of sorok.rows) await fl.alapra(s.id).catch(() => null);
+            console.log(`Város javítás: ${sorok.rowCount} forrás-link újra a város adataiból.`);
+        } catch (e) { console.error("Város javítás, linkek:", e.message); }
+
+        // A hely-ellenőrzés újra ezeken a városokon
+        await db.query("UPDATE ingatlanok SET auto_javitva_v = 0 WHERE varos = ANY($1::text[]) OR varos_eredeti = ANY($1::text[])", [nevek]);
+        const j = autofix.indit({ varosok: nevek });
+        await j.promise;
+        console.log(`Város javítás: hely-ellenőrzés újra (${nevek.join(", ")}) – ${j.javitott} hirdetés módosult.`);
+
+    }
+
+    await autofix.beallitas(VAROS_JAVITAS, new Date().toISOString());
+    return javitott.map(j => j.nev);
 
 }
 
@@ -720,5 +822,5 @@ async function ellenoriz(i, szoveg, extra = {}) {
 
 module.exports = {
     varosAdat, varosok, cacheUrit, helyTavol, helyKeres, ellenoriz, utcaKeres, telepulesKeres, szabadKeres, utcaNev,
-    utcaObjektum, utcaHelye, keruletAdatok, UTCA_TUR_M, KERULET_TAV_M
+    utcaObjektum, utcaHelye, keruletAdatok, UTCA_TUR_M, KERULET_TAV_M, varosJavitas, ismertVaros
 };

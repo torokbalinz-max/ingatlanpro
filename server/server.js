@@ -200,7 +200,9 @@ app.listen(PORT, () => {
     // Utána a falvakban lévő hirdetések a "<város> és környéke" városba (minden indításkor).
     setTimeout(() => {
         const autofix = require("./services/autofix");
-        autofix.indulaskor()
+        // Egyszer: az ékezettel felvett városok (Kolozsvár, Kovászna) adatai és a miattuk rossz helyre tett hirdetések
+        require("./services/location").varosJavitas().catch(e => console.error("Város javítás:", e.message))
+            .then(() => autofix.indulaskor())
             .then(() => autofix.nemKotelezoFrissit())
             .then(() => autofix.keruletIgazitas())
             .then(() => require("./services/kornyek").indulaskor());

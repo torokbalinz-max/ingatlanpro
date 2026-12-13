@@ -27,6 +27,8 @@ router.post("/api/cron/run", async (req, res) => {
     //    felhasználó beállítása szerint azonnal / naponta / hetente (services/ertesitesek.js)
     // A városok forrásai (OLX, Storia közvetlenül, utána az Imoradar24 és a saját linkek) –
     // Admin → Város → Források; a régi figyelt oldalak ezek közé kerültek
+    const ebren = require("../lib/ebrenTart");
+    ebren.indit();
     require("../services/forrasLista").futtat({ mind: true }).promise
         .then(() => importer.figyelesIndit({ limit: 150 }).promise)
         .then(() => { const j = imagehash.indit(400); return j && j.promise; })
@@ -37,7 +39,8 @@ router.post("/api/cron/run", async (req, res) => {
         .then(() => require("./statistics").havontaMent())
         .then(() => require("../services/megbizasAuto").futtat())
         .then(() => require("../services/efacturaSpv").futtat())
-        .catch(err => console.error("Cron hiba:", err));
+        .catch(err => console.error("Cron hiba:", err))
+        .finally(() => ebren.leall());
 
 });
 

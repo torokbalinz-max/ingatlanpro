@@ -30,6 +30,7 @@ const forrasHely = require("./forrasHely");
 const location = require("./location");
 const kozvetlen = require("./kozvetlen");
 const forrasSorrend = require("./forrasSorrend");
+const ebrenTart = require("../lib/ebrenTart");
 
 const jobs = new Map();
 let jobSzamlalo = 0;
@@ -601,7 +602,7 @@ async function kihagyBeallit(job, varos, tipus, ugylet) {
 function indit(urls, alap) {
     const job = ujJob("import");
     const la = urls.length === 1 && !isListingUrl(urls[0]) ? listaAlap(urls[0], alap || {}) : (alap || {});
-    job.promise = kihagyBeallit(job, la.varos, la.tipus, la.ugylet).then(() => futtat(job, urls, alap));
+    job.promise = ebrenTart.alatt(kihagyBeallit(job, la.varos, la.tipus, la.ugylet).then(() => futtat(job, urls, alap)));
     return job;
 }
 
@@ -733,7 +734,7 @@ async function kozvetlenHianyzok(forras, varos, c, elemek, job) {
 function kozvetlenIndit(varosok, opts = {}) {
     const job = ujJob("kozvetlen");
     job.varosok = varosok;
-    job.promise = (async () => {
+    job.promise = ebrenTart.alatt((async () => {
         try {
             for (const v of varosok) await kozvetlenFuttat(job, v, opts);
             await utoMunka(job);
@@ -744,7 +745,7 @@ function kozvetlenIndit(varosok, opts = {}) {
         }
         job.vege = new Date().toISOString();
         return job;
-    })();
+    })());
     return job;
 }
 
@@ -992,7 +993,7 @@ async function frissitAdatbol(i, d, job) {
 // ---------- Imoradar24 városi listák (az imobiliare-hirdetések frissítéséhez) ----------
 
 // Imoradar24 városnév a keresési linkhez
-const IMORADAR_VAROS = {
+const IMORADAR_VAROS = require("../lib/varosNev").tabla({
     Sepsiszentgyorgy: "judetul-covasna/sfantu-gheorghe",
     Kezdivasarhely: "judetul-covasna/targu-secuiesc",
     Kovaszna: "judetul-covasna/covasna",
@@ -1004,7 +1005,7 @@ const IMORADAR_VAROS = {
     Marosvasarhely: "judetul-mures/targu-mures",
     Kolozsvar: "judetul-cluj/cluj-napoca",
     Deva: "deva"
-};
+});
 
 const IMORADAR_TIPUS = { lakas: "apartamente", haz: "case", telek: "terenuri", kereskedelmi: "spatii-comerciale", iroda: "birouri" };
 
@@ -1231,7 +1232,7 @@ async function figyelesFuttat(job, opts) {
 
 function figyelesIndit(opts = {}) {
     const job = ujJob("figyeles");
-    job.promise = figyelesFuttat(job, opts);
+    job.promise = ebrenTart.alatt(figyelesFuttat(job, opts));
     return job;
 }
 
