@@ -140,7 +140,12 @@ AdminManager.pollJob = function (jobId, boxId) {
         const box = document.getElementById(boxId);
         if (!box) return;
 
-        const pct = job.osszes ? Math.round(job.kesz / job.osszes * 100) : 0;
+        // Forráslista-futtatás (több sor egymás után): az "összes" sorról sorra nő, amint
+        // egy-egy lista beolvasódik – ezért itt a sorok aránya a haladás, nem a hirdetéseké
+        const sorosJob = !!job.osszesSor;
+        const pct = sorosJob
+            ? Math.round(((job.sorok || []).length) / job.osszesSor * 100)
+            : (job.osszes ? Math.round(job.kesz / job.osszes * 100) : 0);
 
         const szoveg = {
             uj: I18n.t("importResNew"),
@@ -170,8 +175,14 @@ AdminManager.pollJob = function (jobId, boxId) {
                 <div class="card-body">
                     <div class="d-flex justify-content-between mb-2">
                         <b>${job.allapot === "kesz" ? I18n.t("importDone") : I18n.t("importRunning")}</b>
-                        <span>${job.kesz} / ${job.osszes || "?"}</span>
+                        <span>${sorosJob
+                            ? Utils.escape(I18n.f("fsDoneSoFar", { kesz: job.kesz, osszes: job.osszes || 0 }))
+                            : `${job.kesz} / ${job.osszes || "?"}`}</span>
                     </div>
+                    ${sorosJob && job.allapot !== "kesz" && job.aktLeiras ? `<div class="small text-body-secondary mb-1">${Utils.escape(I18n.f("fsRowProgress", {
+                        n: job.aktLeiras.n, ossz: job.osszesSor,
+                        hol: `${typeof CityManager !== "undefined" ? CityManager.displayName(job.aktLeiras.varos) : job.aktLeiras.varos} · ${job.aktLeiras.forras} · ${AdminManager.forrasCsoportNev ? AdminManager.forrasCsoportNev(job.aktLeiras.tipus, job.aktLeiras.ugylet) : job.aktLeiras.tipus + " / " + job.aktLeiras.ugylet}`
+                    }))}</div>` : ""}
                     <div class="progress mb-3" style="height:8px;"><div class="progress-bar ${job.allapot === "kesz" ? "bg-success" : "progress-bar-striped progress-bar-animated"}" style="width:${job.allapot === "kesz" ? 100 : pct}%"></div></div>
                     <div class="d-flex flex-wrap gap-2 mb-3">
                         <span class="badge text-bg-success">${job.uj} ${I18n.t("importResNew")}</span>

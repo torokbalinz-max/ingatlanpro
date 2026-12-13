@@ -7,6 +7,8 @@
 
     const V27 = {
         hu: {
+            fsRowProgress: "{n}. sor / {ossz}: {hol}",
+            fsDoneSoFar: "{kesz} feldolgozva · eddig {osszes} hirdetés a listákban (az összes soronként nő)",
             navStats: "Statisztikák",
             // ---- Fiókom: hat pont ----
             acNav_kereseseim: "Kereséseim",
@@ -69,6 +71,8 @@
             admBackToSite: "Vissza az oldalra"
         },
         ro: {
+            fsRowProgress: "Rândul {n} / {ossz}: {hol}",
+            fsDoneSoFar: "{kesz} procesate · până acum {osszes} anunțuri în liste (totalul crește rând cu rând)",
             navStats: "Statistici",
             acNav_kereseseim: "Căutările mele",
             acDesc_kereseseim: "Căutările salvate și cererile publicate – te anunțăm când apare ceva potrivit.",
@@ -180,7 +184,9 @@
             wsSpecHelp: "So everyone in the team sees who is responsible for what and where.", wsSpecHelpAgent: "Specialisation and area are set by the agency manager.",
             adminModPartners: "Partners",
             adminTabInvoicing: "Invoicing",
-            admBackToSite: "Back to the site"
+            admBackToSite: "Back to the site",
+            fsRowProgress: "Row {n} / {ossz}: {hol}",
+            fsDoneSoFar: "{kesz} processed · {osszes} listings in the lists so far (the total grows row by row)"
         }
     };
 

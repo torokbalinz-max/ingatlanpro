@@ -251,6 +251,8 @@ function futtat(opts = {}) {
             job.allapot = "fut";
             for (const s of sorok) {
                 job.aktSor = s.id;
+                // a kijelzéshez: hányadik sor, melyik város / oldal / típus
+                job.aktLeiras = { n: (job.sorok || []).length + 1, varos: s.varos, forras: s.forras, tipus: s.tipus, ugylet: s.ugylet };
                 try { await sorFuttat(s, job); } catch (e) {
                     job.hibak++;
                     importer.naplo(job, { eredmeny: "hiba", url: s.url, uzenet: e.message });
@@ -258,6 +260,7 @@ function futtat(opts = {}) {
                 }
             }
             job.aktSor = null;
+            job.aktLeiras = null;
             await importer.utoMunka(job);
             job.allapot = "kesz";
         } catch (e) {
