@@ -7,6 +7,10 @@
 
     const V27 = {
         hu: {
+            fsStop: "Leállítás",
+            fsStopping: "Leállítás…",
+            fsStopped: "Leállítva",
+            fsStopConfirm: "Leállítod a beolvasást? A félig olvasott lista után semmit nem veszünk le; a többi sor nem fut le.",
             fsRowProgress: "{n}. sor / {ossz}: {hol}",
             fsDoneSoFar: "{kesz} feldolgozva · eddig {osszes} hirdetés a listákban (az összes soronként nő)",
             navStats: "Statisztikák",
@@ -71,6 +75,10 @@
             admBackToSite: "Vissza az oldalra"
         },
         ro: {
+            fsStop: "Oprește",
+            fsStopping: "Se oprește…",
+            fsStopped: "Oprit",
+            fsStopConfirm: "Oprești citirea? După lista citită pe jumătate nu se retrage nimic; celelalte rânduri nu mai rulează.",
             fsRowProgress: "Rândul {n} / {ossz}: {hol}",
             fsDoneSoFar: "{kesz} procesate · până acum {osszes} anunțuri în liste (totalul crește rând cu rând)",
             navStats: "Statistici",
@@ -185,6 +193,10 @@
             adminModPartners: "Partners",
             adminTabInvoicing: "Invoicing",
             admBackToSite: "Back to the site",
+            fsStop: "Stop",
+            fsStopping: "Stopping…",
+            fsStopped: "Stopped",
+            fsStopConfirm: "Stop the import? Nothing is taken down after a half-read list; the remaining rows will not run.",
             fsRowProgress: "Row {n} / {ossz}: {hol}",
             fsDoneSoFar: "{kesz} processed · {osszes} listings in the lists so far (the total grows row by row)"
         }

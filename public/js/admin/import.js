@@ -167,14 +167,17 @@ AdminManager.pollJob = function (jobId, boxId) {
             egyenkent_kesz: I18n.t("importResOneByOneDone"),
             nem_teljes: I18n.t("importResIncomplete"),
             kozvetlen_ki: I18n.t("importResDirectOff"),
-            link_csere: I18n.t("importResLinkSwap")
+            link_csere: I18n.t("importResLinkSwap"),
+            leallitva: I18n.t("fsStopped")
         };
 
         box.innerHTML = `
             <div class="card">
                 <div class="card-body">
                     <div class="d-flex justify-content-between mb-2">
-                        <b>${job.allapot === "kesz" ? I18n.t("importDone") : I18n.t("importRunning")}</b>
+                        <b>${job.allapot === "kesz" ? I18n.t(job.leallitva ? "fsStopped" : "importDone") : I18n.t(job.leallitva ? "fsStopping" : "importRunning")}</b>
+                        ${job.tipus === "forrasok" && job.allapot !== "kesz" && job.allapot !== "hiba" && !job.leallitva
+                            ? `<button type="button" class="btn btn-sm btn-outline-danger ms-auto me-3" data-fs-leallit><i class="fa-solid fa-stop" aria-hidden="true"></i> ${I18n.t("fsStop")}</button>` : ""}
                         <span>${sorosJob
                             ? Utils.escape(I18n.f("fsDoneSoFar", { kesz: job.kesz, osszes: job.osszes || 0 }))
                             : `${job.kesz} / ${job.osszes || "?"}`}</span>

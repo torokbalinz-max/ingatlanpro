@@ -562,6 +562,11 @@ router.delete("/api/admin/forraslista/:id", csapat.csakResz("beolvasas"), sorJog
 });
 
 // Futtatás: { ids } egy-egy sor, { varos[, tipus, ugylet] } egy város (csoport), { mind: true } minden város
+// A futó beolvasás leállítása
+router.post("/api/admin/forraslista/leallit", csapat.csakResz("beolvasas"), (req, res) => {
+    res.json({ leallitva: forrasLista.leallit() });
+});
+
 router.post("/api/admin/forraslista/futtat", csapat.csakResz("beolvasas"), async (req, res) => {
     try {
         const b = req.body || {};

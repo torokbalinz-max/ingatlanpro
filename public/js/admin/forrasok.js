@@ -274,6 +274,15 @@ AdminManager.forrasFuttat = function (body) {
         .catch(e => { if (st) st.innerHTML = `<div class="alert alert-danger small">${Utils.escape(I18n.t(e && e.error === "admin_only" ? "fsOnlyAdmin" : "importResError"))}</div>`; });
 };
 
+// Leállítás gomb (a haladás-kártyán): a futó beolvasás a következő lépésnél megáll
+document.addEventListener("click", e => {
+    const b = e.target.closest("[data-fs-leallit]");
+    if (!b) return;
+    if (!confirm(I18n.t("fsStopConfirm"))) return;
+    b.disabled = true;
+    fetch("/api/admin/forraslista/leallit", { method: "POST" }).catch(() => { b.disabled = false; });
+});
+
 AdminManager.forrasFigyel = function (jobId) {
     AdminManager.pollJob(jobId, "fsStatus");
     clearInterval(AdminManager.forrasTimer);

@@ -43,6 +43,13 @@ const KESLELTETES = +(process.env.IMPORT_DELAY || 1200);      // ms két kérés
 
 // ---------- feladat-nyilvántartás ----------
 
+// Leállítás (Admin → Források → Leállítás): a futó feladat a következő lépésnél megáll.
+// Hibát dobunk, így a félig olvasott lista után semmi sem fut le (pl. a hiányzók
+// levétele), és a sor állapota sem íródik felül.
+function megall(job) {
+    if (job && job.leallitva) throw Object.assign(new Error("leallitva"), { leallitva: true });
+}
+
 function ujJob(tipus) {
 
     const id = ++jobSzamlalo;
@@ -314,6 +321,7 @@ async function listaOldalak(url, job, maxOldal = MAX_OLDAL, maxHirdetes = MAX_HI
 
     for (let oldal = 1; oldal <= maxOldal; oldal++) {
 
+        megall(job);
         const u = oldal === 1 ? url : pageUrl(url, oldal);
 
         let p;
@@ -538,6 +546,7 @@ async function futtat(job, urls, alap, opts = {}) {
 
         for (const f of egyedi) {
 
+            megall(job);
             try {
                 await egyHirdetes(f.url, f.alap, job, meglevo, f.kesz);
             } catch (e) {
@@ -553,6 +562,7 @@ async function futtat(job, urls, alap, opts = {}) {
         }
 
         for (const l of listak) {
+            megall(job);
             const kulcsok = new Set();
             l.elemek.forEach(d => elemKulcsok(d).forEach(k => kulcsok.add(k)));
             await hianyzokJelol(kulcsok, l.alap, job, l.elemek, opts);
@@ -564,6 +574,8 @@ async function futtat(job, urls, alap, opts = {}) {
 
     } catch (e) {
 
+        // Leállítás: továbbadjuk a hívónak (Források), az zárja le a feladatot
+        if (e.leallitva) throw e;
         job.allapot = "hiba";
         naplo(job, { eredmeny: "hiba", uzenet: e.message });
 
@@ -631,8 +643,10 @@ async function kozvetlenFuttat(job, varos, opts = {}) {
     naplo(job, { eredmeny: "lista_szinkron", url: `${forrasok.join(" + ")} – ${varos}` });
 
     const ered = await kozvetlen.varos(hely, { forrasok, tipus: opts.tipus || null, ugylet: opts.ugylet || null });
+    megall(job);
 
     for (const f of forrasok) {
+        megall(job);
 
         const e = ered[f] || { elemek: [], csoportok: [] };
         job.kozvetlen[f] = { varos, db: e.elemek.length, hiba: e.hiba || null, tiltva: !!e.tiltva, csoportok: e.csoportok, olxSlug: e.olxSlug || null };
@@ -667,6 +681,7 @@ async function kozvetlenFuttat(job, varos, opts = {}) {
         job.allapot = "fut";
 
         for (const fl of feladat) {
+            megall(job);
             try {
                 if (fl.id) {
                     const r = await db.query("SELECT * FROM ingatlanok WHERE id = $1", [fl.id]);
@@ -684,6 +699,7 @@ async function kozvetlenFuttat(job, varos, opts = {}) {
             job.kesz++;
         }
 
+        megall(job);
         // A teljes listákból hiányzó (ennek az oldalnak a linkjével bent lévő) hirdetések
         for (const c of e.csoportok) {
             if (c.teljes) await kozvetlenHianyzok(f, varos, c, e.elemek, job);

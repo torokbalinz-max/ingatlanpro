@@ -250,10 +250,13 @@ function futtat(opts = {}) {
             job.osszesSor = sorok.length;
             job.allapot = "fut";
             for (const s of sorok) {
+                if (job.leallitva) break;
                 job.aktSor = s.id;
                 // a kijelzéshez: hányadik sor, melyik város / oldal / típus
                 job.aktLeiras = { n: (job.sorok || []).length + 1, varos: s.varos, forras: s.forras, tipus: s.tipus, ugylet: s.ugylet };
                 try { await sorFuttat(s, job); } catch (e) {
+                    // Leállítva: a sor előző állapota marad, a többi sor nem fut
+                    if (e.leallitva) break;
                     job.hibak++;
                     importer.naplo(job, { eredmeny: "hiba", url: s.url, uzenet: e.message });
                     await sorMent(s.id, { utolso_futas: new Date(), allapot: "hiba", uzenet: e.message }).catch(() => null);
@@ -261,7 +264,12 @@ function futtat(opts = {}) {
             }
             job.aktSor = null;
             job.aktLeiras = null;
-            await importer.utoMunka(job);
+            if (job.leallitva) {
+                // Leállítás után semmilyen további kérés (a falvak, fotók, duplikátumok a következő futással)
+                importer.naplo(job, { eredmeny: "leallitva", uzenet: `Leállítva – ${(job.sorok || []).length} / ${job.osszesSor || 0} sor futott le.` });
+            } else {
+                await importer.utoMunka(job);
+            }
             job.allapot = "kesz";
         } catch (e) {
             job.allapot = "hiba";
@@ -317,8 +325,15 @@ async function torol(id) {
     await db.query("DELETE FROM figyelt_oldalak WHERE id = $1 AND NOT COALESCE(auto, false)", [Number(id)]);
 }
 
+// A futó beolvasás leállítása (Admin → Források → Leállítás) -> leállított-e valamit
+function leallit() {
+    if (!futo || futo.allapot === "kesz" || futo.allapot === "hiba") return false;
+    futo.leallitva = true;
+    return true;
+}
+
 function futoJob() {
     return futo && futo.allapot !== "kesz" && futo.allapot !== "hiba" ? futo.id : null;
 }
 
-module.exports = { lista, biztosit, futtat, hozzaad, modosit, alapra, torol, futoJob, CSOPORTOK, forrasLinkbol, _teszt: { imoradarJeloltek, listaEl } };
+module.exports = { lista, biztosit, futtat, leallit, hozzaad, modosit, alapra, torol, futoJob, CSOPORTOK, forrasLinkbol, _teszt: { imoradarJeloltek, listaEl } };
