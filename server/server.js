@@ -207,6 +207,7 @@ app.listen(PORT, () => {
         const autofix = require("./services/autofix");
         // Egyszer: az ékezettel felvett városok (Kolozsvár, Kovászna) adatai és a miattuk rossz helyre tett hirdetések
         require("./services/location").varosJavitas().catch(e => console.error("Város javítás:", e.message))
+            .then(() => require("./services/egyszeri").indulaskor())
             .then(() => autofix.indulaskor())
             .then(() => autofix.nemKotelezoFrissit())
             .then(() => autofix.keruletIgazitas())
