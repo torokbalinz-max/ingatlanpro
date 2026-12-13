@@ -51,6 +51,11 @@ app.get("/healthz", (req, res) => {
 
 app.use(require("./routes/cron"));
 
+// ===================== BELÉPŐKÓD (az egész oldal) =====================
+// Ha a Renderen be van állítva a BELEPO_KOD, az oldal csak a kóddal nyílik meg
+// (lib/kapu.js). A /healthz és a napi időzítés fent van, a kapu előtt.
+app.use(require("./lib/kapu").kapu());
+
 // ===================== WEBOLDAL =====================
 // A weboldal fájljai belépés nélkül is betöltődnek (a belépő ablak miatt);
 // az adatokat (API) a belépés védi.
