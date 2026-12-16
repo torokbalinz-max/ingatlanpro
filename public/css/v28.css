@@ -1,0 +1,109 @@
+/* ==========================================================================
+   Városkereső (js/core/citySearch.js) – gépelésre szűrő városválasztó
+   A Bootstrap változóit használja: világos / sötét módban, a nyilvános
+   oldalon és az adminban is illeszkedik.
+   ========================================================================== */
+
+select.citySearchNative { display: none !important; }
+
+.citySearch {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+
+.citySearch .citySearchInput {
+    padding-left: 2.25rem;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+.citySearch .citySearchInput:focus { cursor: text; }
+
+.citySearch .citySearchIcon {
+    position: absolute;
+    left: .85rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--bs-secondary-color);
+    font-size: .85em;
+    pointer-events: none;
+}
+.citySearch-sm .citySearchInput { padding-left: 1.9rem; }
+.citySearch-sm .citySearchIcon { left: .65rem; }
+
+.citySearch .citySearchList {
+    position: absolute;
+    z-index: 1080;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    min-width: 240px;
+    max-height: min(320px, 55vh);
+    overflow-y: auto;
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 12px;
+    box-shadow: 0 2px 6px rgba(11, 38, 30, .08), 0 16px 40px rgba(11, 38, 30, .16);
+    overscroll-behavior: contain;
+}
+
+.citySearch .citySearchList li[data-k] {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "nev db" "masik db";
+    align-items: center;
+    column-gap: .75rem;
+    padding: .5rem .7rem;
+    border-radius: 8px;
+    cursor: pointer;
+    line-height: 1.25;
+}
+.citySearch .csNev { grid-area: nev; font-weight: 500; color: var(--bs-body-color); }
+.citySearch .csMasik { grid-area: masik; font-size: .8em; color: var(--bs-secondary-color); }
+.citySearch .csDb { grid-area: db; font-size: .78em; color: var(--bs-secondary-color); white-space: nowrap; }
+.citySearch mark { padding: 0; background: rgba(var(--bs-primary-rgb), .16); color: inherit; border-radius: 3px; }
+
+.citySearch .citySearchList li.aktiv { background: rgba(var(--bs-primary-rgb), .10); }
+.citySearch .citySearchList li.kivalasztott .csNev::after {
+    content: "\f00c";
+    font-family: "Font Awesome 6 Free";
+    font-weight: 900;
+    font-size: .8em;
+    margin-left: .45rem;
+    color: rgb(var(--bs-primary-rgb));
+}
+.citySearch .csNincs { padding: .7rem; color: var(--bs-secondary-color); font-size: .9em; }
+
+@media (hover: hover) {
+    .citySearch .citySearchList li[data-k]:hover { background: rgba(var(--bs-primary-rgb), .07); }
+}
+
+/* Telefonon a 16 px-es betű nem nagyít rá a mezőre (iOS) */
+@media (max-width: 767.98px) {
+    .citySearch .citySearchInput { font-size: 16px; }
+    .citySearch .citySearchList li[data-k] { padding: .65rem .75rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .citySearch.nyitva .citySearchList { animation: csBe .12s ease-out; }
+    @keyframes csBe { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+}
+
+/* Az admin modulsáv városválasztója (kerek "pirula", v25.css): ott a kereső is keret nélküli */
+.admVaros .citySearch { width: 13rem; }
+.admVaros .citySearch .citySearchInput {
+    border: 0;
+    background-color: transparent;
+    box-shadow: none !important;
+    padding: .2rem .5rem;
+    font-weight: 600;
+    color: var(--ip-text, #17241e);
+}
+.admVaros .citySearch .citySearchIcon { display: none; }
+.admVaros .citySearch .citySearchList { min-width: 280px; left: auto; right: 0; }
+@media (max-width: 767.98px) {
+    .admVaros .citySearch { width: 60vw; }
+}
