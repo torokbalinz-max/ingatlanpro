@@ -55,7 +55,7 @@ class HomePage {
 
         return {
             db: lista.length,
-            varos: CityManager.displayName(DataManager.currentCity),
+            varos: CityManager.helyNev(DataManager.helyErtek()),
             atlag,
             foto: lista.filter(Utils.hasPhoto).length,
             ujHet: lista.filter(i => i.created_at && new Date(i.created_at).getTime() >= Date.now() - 7 * 86400000).length
@@ -81,8 +81,9 @@ class HomePage {
 
         const cel = opts.page || "properties";
 
-        if (opts.varos && opts.varos !== DataManager.currentCity) {
+        if (opts.varos && opts.varos !== DataManager.helyErtek()) {
             const sel = document.getElementById("citySelect");
+            if (![...sel.options].some(o => o.value === opts.varos)) CityManager.fillCitySelect(sel, opts.varos);
             sel.value = opts.varos;
             sel.dispatchEvent(new Event("change"));
         } else {
@@ -128,12 +129,14 @@ class HomePage {
     static kerulettabla() {
         const p = HomePage.piac();
         const lista = (DataManager.ingatlanok || []).filter(i =>
-            (i.tipus || "lakas") === "lakas" && (i.ugylet || "elado") === "elado" && Utils.verified(i) && i.ar > 0 && i.nm > 0 && i.kerulet);
+            (i.tipus || "lakas") === "lakas" && (i.ugylet || "elado") === "elado" && Utils.verified(i) && i.ar > 0 && i.nm > 0 && (DataManager.megye ? i.varos : i.kerulet));
+        // megyében városonként, egy városban kerületenként
+        const kulcs = i => DataManager.megye ? i.varos : i.kerulet;
         const csop = new Map();
         lista.forEach(i => {
-            const c = csop.get(i.kerulet) || { nev: i.kerulet, db: 0, osszeg: 0 };
+            const c = csop.get(kulcs(i)) || { nev: kulcs(i), db: 0, osszeg: 0 };
             c.db++; c.osszeg += i.ar / i.nm;
-            csop.set(i.kerulet, c);
+            csop.set(kulcs(i), c);
         });
         const sorok = [...csop.values()].filter(c => c.db >= 2).map(c => ({ ...c, atlag: c.osszeg / c.db }))
             .sort((a, b) => b.atlag - a.atlag).slice(0, 8);
@@ -142,7 +145,7 @@ class HomePage {
         const hossz = v => hi > lo ? Math.round(30 + 70 * (v - lo) / (hi - lo)) : 100;
         sorok.forEach(k => {
             k.hossz = hossz(k.atlag);
-            k.cimke = CityManager.keruletLabel(k.nev, DataManager.currentCity);
+            k.cimke = DataManager.megye ? CityManager.displayName(k.nev) : CityManager.keruletLabel(k.nev, DataManager.currentCity);
             k.elteres = p.atlag ? Math.round((k.atlag / p.atlag - 1) * 100) : 0;
         });
         return { sorok, atlag: p.atlag, db: p.db, kozep: p.atlag && hi > lo ? Math.max(0, Math.min(100, hossz(p.atlag))) : 100 };
@@ -179,9 +182,13 @@ class HomePage {
         const kiemeltek = kiemelt.concat(friss);
         const areas = HomePage.kerulettabla();
 
-        const varosOpciok = [...CityManager.varosok].map(v => v.nev)
+        // A megyék is (egész megye egyszerre), utánuk a városok
+        const hely = DataManager.helyErtek();
+        const varosOpciok = CityManager.megyek()
+            .map(o => `<option value="megye:${esc(o.megye)}" ${hely === "megye:" + o.megye ? "selected" : ""}>${esc(CityManager.megyeNev(o.megye))}</option>`).join("")
+            + [...CityManager.varosok].map(v => v.nev)
             .sort((a, b) => CityManager.displayName(a).localeCompare(CityManager.displayName(b), "hu"))
-            .map(n => `<option value="${esc(n)}" ${n === DataManager.currentCity ? "selected" : ""}>${esc(CityManager.displayName(n))}</option>`).join("");
+            .map(n => `<option value="${esc(n)}" ${n === hely ? "selected" : ""}>${esc(CityManager.displayName(n))}</option>`).join("");
 
         const tipusOpciok = Types.LIST.map(x => `<option value="${x.key}" ${x.key === FilterManager.tipus ? "selected" : ""}>${t(x.label)}</option>`).join("");
 
@@ -258,7 +265,7 @@ class HomePage {
                         <span class="hbBars" role="list">
                             ${p.keruletek.map((k, n) => `
                                 <span class="hbRow" role="listitem" style="--n:${n}">
-                                    <span class="hbName">${esc(CityManager.keruletLabel(k.nev, DataManager.currentCity))}</span>
+                                    <span class="hbName">${esc(DataManager.megye ? CityManager.displayName(k.nev) : CityManager.keruletLabel(k.nev, DataManager.currentCity))}</span>
                                     <span class="hbTrack"><span class="hbBar" style="--w:${savHossz(k.atlag)}%"></span></span>
                                     <span class="hbVal">${Utils.eurNm(k.atlag)}</span>
                                 </span>`).join("")}

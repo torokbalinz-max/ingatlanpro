@@ -114,8 +114,13 @@ function idoszakok(tol, ig, felbontas) {
 // A szűrésnek megfelelő hirdetések a teljes ár-előzményükkel
 async function hirdetesek(f) {
 
+    // Egész megye ("megye:<név>"): a megye városai; a városok közül szűkítve (varosok=a|b)
+    const megye = require("../lib/megye").megyeKulcs(f.varos);
+    let varosok = megye ? await require("../lib/megye").varosai(megye) : [f.varos];
+    if (megye && f.varosok && f.varosok.length) varosok = varosok.filter(v => f.varosok.includes(v));
+
     const felt = [
-        "i.varos = $1", "i.tipus = $2", "i.ugylet = $3",
+        "i.varos = ANY($1::text[])", "i.tipus = $2", "i.ugylet = $3",
         "i.statusz NOT IN ('fuggo', 'tiltott')",
         "COALESCE(i.ellenorzott, true)",
         "COALESCE(i.ar, 0) > 0", "COALESCE(i.nm, 0) > 0"
@@ -126,7 +131,7 @@ async function hirdetesek(f) {
                COALESCE(i.created_at, NOW()) AS created_at, i.piacrol_le
         FROM ingatlanok i
         WHERE ${felt.join(" AND ")}
-    `, [f.varos, f.tipus || "lakas", f.ugylet || "elado"]);
+    `, [varosok, f.tipus || "lakas", f.ugylet || "elado"]);
 
     let lista = r.rows.filter(i => szuroEgyezik(i, f));
 
@@ -190,6 +195,7 @@ function szurok(q) {
     const telepulesek = lista(q.telepulesek).length ? lista(q.telepulesek) : lista(q.telepules);
     return {
         varos: String(q.varos || "").trim(),
+        varosok: lista(q.varosok),
         tipus: String(q.tipus || "lakas"),
         ugylet: String(q.ugylet || "elado"),
         kerulet: keruletek.length === 1 ? keruletek[0] : "",

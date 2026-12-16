@@ -157,7 +157,8 @@ class MapManager {
         }
 
         const varos = DataManager.currentCity;
-        const van = typeof Districts !== "undefined" && Districts.any(varos);
+        // megyében nincs kerülethatár (több város együtt)
+        const van = !DataManager.megye && typeof Districts !== "undefined" && Districts.any(varos);
 
         const wrap = document.getElementById("mapToggleDistrictsWrap");
         if (wrap) wrap.hidden = !van;

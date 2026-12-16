@@ -27,7 +27,7 @@ class SavedSearches {
 
         const r = [];
         r.push(Types.label(f.tipus || "lakas") + (f.ugylet === "kiado" ? " · " + Types.ugyletLabel("kiado") : ""));
-        if (f.varos) r.push(CityManager.displayName(f.varos));
+        if (f.varos) r.push(CityManager.helyNev(f.varos));
         // Több kerület / település is lehet (a régi mentéseknél egy)
         const keruletek = Array.isArray(f.keruletek) && f.keruletek.length ? f.keruletek : (f.kerulet ? [f.kerulet] : []);
         const telepulesek = Array.isArray(f.telepulesek) && f.telepulesek.length ? f.telepulesek : (f.telepules ? [f.telepules] : []);
@@ -166,16 +166,18 @@ class SavedSearches {
 
             // A kerületek (a lista később is betöltődhet: a kiválasztás megmarad)
             FilterManager.keruletMS.values = Array.isArray(f.keruletek) && f.keruletek.length ? f.keruletek : (f.kerulet ? [f.kerulet] : []);
+            if (FilterManager.varosMS) FilterManager.varosMS.values = Array.isArray(f.varosok) ? f.varosok : [];
             FilterManager.apply();
 
         };
 
         PageManager.show("properties");
 
-        if (f.varos && f.varos !== DataManager.currentCity) {
-            DataManager.setCity(f.varos);
+        if (f.varos && f.varos !== DataManager.helyErtek()) {
+            if (String(f.varos).startsWith("megye:")) DataManager.setMegye(f.varos.slice(6));
+            else DataManager.setCity(f.varos);
             CityManager.fillCitySelect(document.getElementById("citySelect"), f.varos);
-            CityManager.loadSearchKeruletek(f.varos);
+            CityManager.loadSearchKeruletek(DataManager.currentCity);
             return DataManager.init().then(beallit);
         }
 

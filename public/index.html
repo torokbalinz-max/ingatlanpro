@@ -241,63 +241,97 @@
      KERESŐ (az Ingatlanok és a Piaci elemzés oldalon is látszik)
      ===================================================================== -->
 
-<aside class="col-xl-3 col-lg-4" id="searchAside">
+<aside class="col-12" id="searchAside">
 
-    <!-- Kis képernyőn a keresés összecsukható -->
-    <button class="btn searchToggle d-lg-none" type="button" data-bs-toggle="collapse" data-bs-target="#searchCollapse" aria-expanded="false">
-        <span><i class="fa-solid fa-sliders"></i> <span data-i18n="navFilters">Szűrők</span></span>
-        <span class="badge rounded-pill text-bg-primary" id="searchResultCountMobile">0</span>
-    </button>
+<!-- Felső szűrősáv (2026-12-16, js/listings/filterBar.js): a gombok lenyíló panelt nyitnak,
+     alattuk az aktív szűrők címkékként. A mezők azonosítói a régiek (FilterManager). -->
+<div class="filterBar" role="search" aria-label="Keresés" data-i18n-aria="searchTitle">
 
-    <div class="collapse d-lg-block" id="searchCollapse">
+    <div class="fbRow">
 
-    <div class="card searchCard">
-
-        <div class="searchHead">
-            <h5 class="mb-0">
-                <i class="fa-solid fa-magnifying-glass"></i>
-                <span data-i18n="searchTitle">Keresés</span>
-            </h5>
-            <span class="badge rounded-pill text-bg-primary" id="searchResultCount">0</span>
+        <div class="btn-group fbUgylet" role="group" aria-label="Eladó / kiadó">
+            <input type="radio" class="btn-check" name="searchUgylet" id="ugyletElado" value="elado" checked>
+            <label class="btn" for="ugyletElado" data-i18n="ugyletElado">Eladó</label>
+            <input type="radio" class="btn-check" name="searchUgylet" id="ugyletKiado" value="kiado">
+            <label class="btn" for="ugyletKiado" data-i18n="ugyletKiado">Kiadó</label>
         </div>
 
-        <div class="searchBody">
+        <div class="fbScroll">
+            <button type="button" class="fbBtn" data-fb="tipus" aria-haspopup="dialog" aria-expanded="false">
+                <i class="fa-solid fa-house" data-fb-icon aria-hidden="true"></i>
+                <span data-fb-label>Típus</span><i class="fa-solid fa-chevron-down fbChev" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="fbBtn fbHelyBtn" data-fb="hely" aria-haspopup="dialog" aria-expanded="false">
+                <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+                <span data-fb-label>Hely</span><i class="fa-solid fa-chevron-down fbChev" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="fbBtn" data-fb="ar" aria-haspopup="dialog" aria-expanded="false">
+                <span data-fb-label>Ár</span><i class="fa-solid fa-chevron-down fbChev" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="fbBtn" data-fb="meret" aria-haspopup="dialog" aria-expanded="false">
+                <span data-fb-label>Alapterület</span><i class="fa-solid fa-chevron-down fbChev" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="fbBtn" data-fb="szoba" data-field="szobak" aria-haspopup="dialog" aria-expanded="false">
+                <span data-fb-label>Szobák</span><i class="fa-solid fa-chevron-down fbChev" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="fbBtn" data-fb="tobb" aria-haspopup="dialog" aria-expanded="false">
+                <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+                <span data-fb-label>Több szűrő</span><span class="fbBadge" data-fb-badge hidden></span>
+            </button>
+        </div>
 
-            <!-- Mit? -->
-            <div class="searchSection">
-                <div class="searchSectionTitle" data-i18n="searchSecWhat">Mit keresel?</div>
+        <div class="fbEnd">
+            <span class="fbCount" aria-live="polite"><b id="searchResultCount">0</b> <span data-i18n="fbResults">találat</span></span>
+            <button id="saveSearchBtn" class="btn fbSave" type="button">
+                <i class="fa-regular fa-bookmark" aria-hidden="true"></i>
+                <span data-i18n="saveSearchBtn">Keresés mentése</span>
+            </button>
+        </div>
 
-                <div class="btn-group w-100 mb-3 ugyletSwitch" role="group">
-                    <input type="radio" class="btn-check" name="searchUgylet" id="ugyletElado" value="elado" checked>
-                    <label class="btn btn-outline-primary" for="ugyletElado" data-i18n="ugyletElado">Eladó</label>
-                    <input type="radio" class="btn-check" name="searchUgylet" id="ugyletKiado" value="kiado">
-                    <label class="btn btn-outline-primary" for="ugyletKiado" data-i18n="ugyletKiado">Kiadó</label>
+    </div>
+
+    <!-- Az aktív szűrők (egy kattintással törölhetők) -->
+    <div class="fbChips" id="fbChips" hidden>
+        <div class="fbChipList" id="fbChipList"></div>
+        <button id="resetFiltersBtn" class="btn btn-link btn-sm fbReset" type="button">
+            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+            <span data-i18n="resetFiltersBtn">Szűrők törlése</span>
+        </button>
+    </div>
+
+    <!-- ===== Panelek ===== -->
+
+    <div class="fbPanel" data-panel="tipus" role="dialog" aria-label="Típus" hidden>
+        <div class="fbPanelHead"><span data-i18n="fbTipus">Ingatlan típusa</span><button type="button" class="btn-close" data-fb-close aria-label="Bezár"></button></div>
+        <div class="typeGrid" id="searchTypeGrid"></div>
+    </div>
+
+    <div class="fbPanel fbPanelWide" data-panel="hely" role="dialog" aria-label="Hely" hidden>
+        <div class="fbPanelHead"><span data-i18n="fbHely">Hol keresel?</span><button type="button" class="btn-close" data-fb-close aria-label="Bezár"></button></div>
+        <div class="fbPanelBody">
+            <label class="form-label" for="citySelect" data-i18n="fbVarosMegye">Város vagy megye</label>
+            <select id="citySelect" class="form-select mb-2"></select>
+
+            <!-- A környező falvak hirdetései: "<város> és környéke" (FilterManager.renderKornyekHint) -->
+            <div class="kornyekHint mb-3" id="kornyekHint" hidden></div>
+
+            <div class="fbGrid2">
+                <!-- Megyében: a megye városai -->
+                <div data-field="varosok" style="display:none">
+                    <label class="form-label" for="keresoVarosok"><span data-i18n="fbVarosok">Városok a megyében</span> <small class="text-body-secondary fw-normal" data-i18n="msMultiHint">(több is választható)</small></label>
+                    <div id="keresoVarosMS"></div>
                 </div>
 
-                <div class="typeGrid" id="searchTypeGrid"></div>
-            </div>
-
-            <!-- Hol? -->
-            <div class="searchSection">
-                <div class="searchSectionTitle" data-i18n="searchSecWhere">Hol?</div>
-
-                <label class="form-label" for="citySelect" data-i18n="searchVaros">Város</label>
-                <select id="citySelect" class="form-select mb-2"></select>
-
-                <!-- A környező falvak hirdetései: "<város> és környéke" (FilterManager.renderKornyekHint) -->
-                <div class="kornyekHint mb-3" id="kornyekHint" hidden></div>
-
                 <!-- Több kerület / település is kiválasztható (js/core/multiSelect.js) -->
-                <div data-field="kerulet" class="mb-3">
+                <div data-field="kerulet">
                     <label class="form-label" for="keresoKerulet"><span data-resz="label" data-resz-varos="citySelect">Kerület</span> <small class="text-body-secondary fw-normal" data-i18n="msMultiHint">(több is választható)</small></label>
                     <div id="keresoKeruletMS"></div>
                 </div>
 
-                <div data-field="telepules" class="mb-3">
+                <div data-field="telepules">
                     <label class="form-label" for="keresoTelepules"><span data-i18n="telepulesLabel">Hol van?</span> <small class="text-body-secondary fw-normal" data-i18n="msMultiHint">(több is választható)</small></label>
                     <div id="keresoTelepulesMS"></div>
 
-                    <!-- Legfeljebb ennyi km a várostól (légvonalban) -->
                     <label class="form-label mt-2" for="keresoMaxTav"><span data-i18n="maxTavLabel">Legfeljebb ennyire a várostól</span> <small class="text-body-secondary fw-normal" data-i18n="maxTavHint">(légvonalban)</small></label>
                     <select id="keresoMaxTav" class="form-select">
                         <option value="" data-i18n="allapotMindegy">Mindegy</option>
@@ -310,149 +344,124 @@
                     </select>
                 </div>
 
-                <label class="form-label" for="keresoHely" data-i18n="filterHely">Hely pontossága</label>
-                <select id="keresoHely" class="form-select">
-                    <option value="" data-i18n="allapotMindegy">Mindegy</option>
-                    <option value="pontos" data-i18n="hely_pontos">Pontos hely</option>
-                    <option value="kozelito" data-i18n="hely_kozelito">Közelítő hely</option>
-                    <option value="nincs" data-i18n="hely_nincs">Nincs megadva pontos hely</option>
-                </select>
-            </div>
-
-            <!-- Részletek / hirdetési oldal -->
-            <div class="searchSection">
-
-                <ul class="nav nav-pills nav-fill searchTabs mb-3" role="tablist">
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link active" data-bs-toggle="pill" data-bs-target="#searchTabParams" type="button" role="tab">
-                            <i class="fa-solid fa-sliders"></i>
-                            <span data-i18n="searchTabParams">Paraméterek</span>
-                        </button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#searchTabSources" type="button" role="tab">
-                            <i class="fa-solid fa-globe"></i>
-                            <span data-i18n="searchTabSources">Hirdetési oldal</span>
-                            <span class="badge text-bg-warning ms-1" id="sourceFilterBadge" style="display:none;">!</span>
-                        </button>
-                    </li>
-                </ul>
-
-                <div class="tab-content">
-
-                    <!-- Paraméterek -->
-                    <div class="tab-pane fade show active" id="searchTabParams" role="tabpanel">
-
-                        <label class="form-label" id="searchArLabel" data-i18n="searchAr">Ár (€)</label>
-                        <div class="input-group mb-3">
-                            <input id="minAr" class="form-control" type="number" min="0" data-i18n-placeholder="phMin" placeholder="min">
-                            <span class="input-group-text">–</span>
-                            <input id="maxAr" class="form-control" type="number" min="0" data-i18n-placeholder="phMax" placeholder="max">
-                        </div>
-
-                        <label class="form-label" id="searchNmLabel" data-i18n="searchNm">Alapterület (m²)</label>
-                        <div class="input-group mb-3">
-                            <input id="minNm" class="form-control" type="number" min="0" data-i18n-placeholder="phMin" placeholder="min">
-                            <span class="input-group-text">–</span>
-                            <input id="maxNm" class="form-control" type="number" min="0" data-i18n-placeholder="phMax" placeholder="max">
-                        </div>
-
-                        <div class="mb-3" data-field="szobak">
-                            <label class="form-label" id="searchSzobaLabel" data-i18n="searchSzoba">Szobák</label>
-                            <div class="input-group">
-                                <input id="minSzoba" class="form-control" type="number" min="0" inputmode="numeric" data-i18n-placeholder="phMin" placeholder="min" aria-labelledby="searchSzobaLabel">
-                                <span class="input-group-text">–</span>
-                                <input id="maxSzoba" class="form-control" type="number" min="0" inputmode="numeric" data-i18n-placeholder="phMax" placeholder="max" aria-labelledby="searchSzobaLabel">
-                            </div>
-                        </div>
-
-                        <div class="mb-3" data-field="emelet">
-                            <label class="form-label" id="searchEmeletLabel" data-i18n="searchEmelet">Emelet (0 = földszint)</label>
-                            <div class="input-group">
-                                <input id="minEmelet" class="form-control" type="number" min="0" inputmode="numeric" data-i18n-placeholder="phMin" placeholder="min" aria-labelledby="searchEmeletLabel">
-                                <span class="input-group-text">–</span>
-                                <input id="maxEmelet" class="form-control" type="number" min="0" inputmode="numeric" data-i18n-placeholder="phMax" placeholder="max" aria-labelledby="searchEmeletLabel">
-                            </div>
-                        </div>
-
-                        <div class="mb-3" data-field="jelleg">
-                            <label class="form-label" for="keresoJelleg" data-i18n="telekJellegLabel">Belterület vagy külterület?</label>
-                            <select id="keresoJelleg" class="form-select">
-                                <option value="" data-i18n="allapotMindegy">Mindegy</option>
-                                <option value="belterulet" data-i18n="jelleg_belterulet">Belterület</option>
-                                <option value="kulterulet" data-i18n="jelleg_kulterulet">Külterület</option>
-                            </select>
-                        </div>
-
-                        <div data-field="allapot">
-                            <label class="form-label" for="allapot" data-i18n="allapot">Állapot</label>
-                            <select id="allapot" class="form-select mb-3" data-allapot-select="allapotMindegy">
-                                <option value="" data-i18n="allapotMindegy">Mindegy</option>
-                            </select>
-                        </div>
-
-                        <div class="switchList">
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox" id="hideDuplicates" checked>
-                                <label class="form-check-label" for="hideDuplicates" data-i18n="hideDuplicates">Duplikált hirdetések elrejtése</label>
-                            </div>
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox" id="onlyWithPhotos">
-                                <label class="form-check-label" for="onlyWithPhotos" data-i18n="onlyWithPhotos">Csak fényképes hirdetések</label>
-                            </div>
-                        </div>
-
-                    </div>
-
-                    <!-- Hirdetési oldal -->
-                    <div class="tab-pane fade" id="searchTabSources" role="tabpanel">
-
-                        <p class="small text-body-secondary mb-3" data-i18n="sourcesHelp">
-                            Válaszd ki, melyik hirdetési oldalon fent lévő ingatlanokat szeretnéd látni.
-                        </p>
-
-                        <div id="sourceList" class="sourceList mb-3"></div>
-
-                        <div class="d-flex gap-2">
-                            <button type="button" class="btn btn-sm btn-outline-secondary flex-fill" id="btnSourcesAll" data-i18n="sourcesAll">Mind</button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary flex-fill" id="btnSourcesNone" data-i18n="sourcesNone">Egyik sem</button>
-                        </div>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-            <div class="searchActions">
-                <button id="keresesBtn" class="btn btn-primary">
-                    <i class="fa-solid fa-magnifying-glass"></i>
-                    <span data-i18n="keresesBtn">Keresés</span>
-                </button>
-                <div class="d-flex justify-content-between align-items-center">
-                    <button id="resetFiltersBtn" class="btn btn-link btn-sm">
-                        <i class="fa-solid fa-rotate-left"></i>
-                        <span data-i18n="resetFiltersBtn">Szűrők törlése</span>
-                    </button>
-                    <button id="saveSearchBtn" class="btn btn-link btn-sm" type="button">
-                        <i class="fa-regular fa-bookmark"></i>
-                        <span data-i18n="saveSearchBtn">Keresés mentése</span>
-                    </button>
+                <div>
+                    <label class="form-label" for="keresoHely" data-i18n="filterHely">Hely pontossága</label>
+                    <select id="keresoHely" class="form-select">
+                        <option value="" data-i18n="allapotMindegy">Mindegy</option>
+                        <option value="pontos" data-i18n="hely_pontos">Pontos hely</option>
+                        <option value="kozelito" data-i18n="hely_kozelito">Közelítő hely</option>
+                        <option value="nincs" data-i18n="hely_nincs">Nincs megadva pontos hely</option>
+                    </select>
                 </div>
             </div>
-
         </div>
-
+        <div class="fbPanelFoot"><button type="button" class="btn btn-link btn-sm" data-fb-clear="hely" data-i18n="fbClear">Törlés</button><button type="button" class="btn btn-primary btn-sm" data-fb-close data-i18n="fbDone">Kész</button></div>
     </div>
 
+    <div class="fbPanel" data-panel="ar" role="dialog" aria-label="Ár" hidden>
+        <div class="fbPanelHead"><span id="searchArLabel" data-i18n="searchAr">Ár (€)</span><button type="button" class="btn-close" data-fb-close aria-label="Bezár"></button></div>
+        <div class="fbPanelBody">
+            <div class="fbRange">
+                <div><label class="form-label small" for="minAr" data-i18n="phMin">min</label><input id="minAr" class="form-control" type="number" min="0" inputmode="numeric" data-i18n-placeholder="fbAny" placeholder="Bármennyi"></div>
+                <div><label class="form-label small" for="maxAr" data-i18n="phMax">max</label><input id="maxAr" class="form-control" type="number" min="0" inputmode="numeric" data-i18n-placeholder="fbAny" placeholder="Bármennyi"></div>
+            </div>
+            <div class="fbPresets" data-fb-presets="ar"></div>
+        </div>
+        <div class="fbPanelFoot"><button type="button" class="btn btn-link btn-sm" data-fb-clear="ar" data-i18n="fbClear">Törlés</button><button type="button" class="btn btn-primary btn-sm" data-fb-close data-i18n="fbDone">Kész</button></div>
     </div>
 
-    <!-- Reklámfelület a kereső alatt: görgetéskor is látszik (csak széles képernyőn; js/core/ads.js) -->
-    <div class="adSideBox" id="adSearchSide" data-ad-mount="sidebar" hidden></div>
+    <div class="fbPanel" data-panel="meret" role="dialog" aria-label="Alapterület" hidden>
+        <div class="fbPanelHead"><span id="searchNmLabel" data-i18n="searchNm">Alapterület (m²)</span><button type="button" class="btn-close" data-fb-close aria-label="Bezár"></button></div>
+        <div class="fbPanelBody">
+            <div class="fbRange">
+                <div><label class="form-label small" for="minNm" data-i18n="phMin">min</label><input id="minNm" class="form-control" type="number" min="0" inputmode="numeric" data-i18n-placeholder="fbAny" placeholder="Bármennyi"></div>
+                <div><label class="form-label small" for="maxNm" data-i18n="phMax">max</label><input id="maxNm" class="form-control" type="number" min="0" inputmode="numeric" data-i18n-placeholder="fbAny" placeholder="Bármennyi"></div>
+            </div>
+            <div class="fbPresets" data-fb-presets="meret"></div>
+        </div>
+        <div class="fbPanelFoot"><button type="button" class="btn btn-link btn-sm" data-fb-clear="meret" data-i18n="fbClear">Törlés</button><button type="button" class="btn btn-primary btn-sm" data-fb-close data-i18n="fbDone">Kész</button></div>
+    </div>
+
+    <div class="fbPanel" data-panel="szoba" role="dialog" aria-label="Szobák" hidden>
+        <div class="fbPanelHead"><span id="searchSzobaLabel" data-i18n="searchSzoba">Szobák</span><button type="button" class="btn-close" data-fb-close aria-label="Bezár"></button></div>
+        <div class="fbPanelBody">
+            <div class="fbRooms" data-fb-rooms role="group" aria-labelledby="searchSzobaLabel"></div>
+            <div class="fbRange mt-3">
+                <div><label class="form-label small" for="minSzoba" data-i18n="phMin">min</label><input id="minSzoba" class="form-control" type="number" min="0" inputmode="numeric" data-i18n-placeholder="fbAny" placeholder="Bármennyi"></div>
+                <div><label class="form-label small" for="maxSzoba" data-i18n="phMax">max</label><input id="maxSzoba" class="form-control" type="number" min="0" inputmode="numeric" data-i18n-placeholder="fbAny" placeholder="Bármennyi"></div>
+            </div>
+        </div>
+        <div class="fbPanelFoot"><button type="button" class="btn btn-link btn-sm" data-fb-clear="szoba" data-i18n="fbClear">Törlés</button><button type="button" class="btn btn-primary btn-sm" data-fb-close data-i18n="fbDone">Kész</button></div>
+    </div>
+
+    <div class="fbPanel fbPanelWide" data-panel="tobb" role="dialog" aria-label="Több szűrő" hidden>
+        <div class="fbPanelHead"><span data-i18n="fbMore">Több szűrő</span><button type="button" class="btn-close" data-fb-close aria-label="Bezár"></button></div>
+        <div class="fbPanelBody">
+            <div class="fbGrid2">
+                <div data-field="emelet">
+                    <span class="form-label d-block" id="searchEmeletLabel" data-i18n="searchEmelet">Emelet (0 = földszint)</span>
+                    <div class="fbRange">
+                        <input id="minEmelet" class="form-control" type="number" min="0" inputmode="numeric" data-i18n-placeholder="phMin" placeholder="min" aria-labelledby="searchEmeletLabel">
+                        <input id="maxEmelet" class="form-control" type="number" min="0" inputmode="numeric" data-i18n-placeholder="phMax" placeholder="max" aria-labelledby="searchEmeletLabel">
+                    </div>
+                </div>
+
+                <div data-field="allapot">
+                    <label class="form-label" for="allapot" data-i18n="allapot">Állapot</label>
+                    <select id="allapot" class="form-select" data-allapot-select="allapotMindegy">
+                        <option value="" data-i18n="allapotMindegy">Mindegy</option>
+                    </select>
+                </div>
+
+                <div data-field="jelleg">
+                    <label class="form-label" for="keresoJelleg" data-i18n="telekJellegLabel">Belterület vagy külterület?</label>
+                    <select id="keresoJelleg" class="form-select">
+                        <option value="" data-i18n="allapotMindegy">Mindegy</option>
+                        <option value="belterulet" data-i18n="jelleg_belterulet">Belterület</option>
+                        <option value="kulterulet" data-i18n="jelleg_kulterulet">Külterület</option>
+                    </select>
+                </div>
+
+                <div class="switchList">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="onlyWithPhotos">
+                        <label class="form-check-label" for="onlyWithPhotos" data-i18n="onlyWithPhotos">Csak fényképes hirdetések</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="hideDuplicates" checked>
+                        <label class="form-check-label" for="hideDuplicates" data-i18n="hideDuplicates">Duplikált hirdetések elrejtése</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="fbSources">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="form-label mb-0"><span data-i18n="searchTabSources">Hirdetési oldal</span> <span class="badge text-bg-warning ms-1" id="sourceFilterBadge" style="display:none;">!</span></span>
+                    <span class="d-flex gap-1">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnSourcesAll" data-i18n="sourcesAll">Mind</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnSourcesNone" data-i18n="sourcesNone">Egyik sem</button>
+                    </span>
+                </div>
+                <div id="sourceList" class="sourceList"></div>
+            </div>
+        </div>
+        <div class="fbPanelFoot"><button type="button" class="btn btn-link btn-sm" data-fb-clear="tobb" data-i18n="fbClear">Törlés</button><button type="button" class="btn btn-primary btn-sm" data-fb-close data-i18n="fbDone">Kész</button></div>
+    </div>
+
+    <!-- A régi kód által használt elemek (rejtve) -->
+    <button id="keresesBtn" type="button" hidden></button>
+    <span id="searchResultCountMobile" hidden></span>
+
+</div>
+
+<div class="fbBackdrop" id="fbBackdrop" hidden></div>
+
+<!-- A régi oldalsávos reklámhely (a felső sávos keresőnél nincs helye) -->
+<div class="adSideBox" id="adSearchSide" data-ad-mount="sidebar" hidden></div>
 
 </aside>
 
-<div class="col-xl-9 col-lg-8" id="mainCol">
+<div class="col-12" id="mainCol">
 
 <!-- =====================================================================
      KEZDŐLAP
@@ -1556,6 +1565,7 @@
 <script src="js/listings/mapManager.js"></script>
 <script src="js/listings/dashboardManager.js"></script>
 <script src="js/listings/filterManager.js"></script>
+<script src="js/listings/filterBar.js"></script>
 <script src="js/listings/cityManager.js"></script>
 <script src="js/core/citySearch.js"></script>
 <script src="js/listings/bulkEditManager.js"></script>

@@ -77,7 +77,9 @@ class CityManager {
         document.querySelectorAll("[data-resz]").forEach(el => {
             const forras = el.dataset.reszVaros;
             const sel = forras && forras !== "current" ? document.getElementById(forras) : null;
-            const varos = sel ? sel.value : DataManager.currentCity;
+            const v = sel ? sel.value : DataManager.currentCity;
+            // megye kiválasztva: a fő városa szerint
+            const varos = String(v || "").startsWith("megye:") ? DataManager.currentCity : v;
             el.innerText = CityManager.reszT(el.dataset.resz, varos) + (el.dataset.reszSuffix || "");
         });
     }
@@ -371,22 +373,90 @@ class CityManager {
 
     }
 
+    // ---------- Megyék (2026-12-16) ----------
+    //  A városok megyéje (az adatbázis "megye" mezője, románul), ékezettől függetlenül
+    //  csoportosítva. Egy megye kiválasztásakor a megye összes városa együtt látszik.
+
+    static MEGYE_HU = {
+        covasna: "Kovászna", harghita: "Hargita", mures: "Maros", brasov: "Brassó", cluj: "Kolozs",
+        bihor: "Bihar", timis: "Temes", sibiu: "Szeben", alba: "Fehér", arad: "Arad", hunedoara: "Hunyad",
+        "satu mare": "Szatmár", maramures: "Máramaros", salaj: "Szilágy", "bistrita nasaud": "Beszterce-Naszód",
+        bucuresti: "Bukarest", ilfov: "Ilfov", bacau: "Bákó", neamt: "Neamț", iasi: "Jászvásár", suceava: "Szucsáva",
+        prahova: "Prahova", constanta: "Konstanca", "caras severin": "Krassó-Szörény"
+    };
+
+    static megyeKulcs(m) {
+        return String(m || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/^judetul\s+/, "").replace(/[^a-z]+/g, " ").trim();
+    }
+
+    // -> [{ megye (a név, ahogy az adatbázisban van), kulcs, varosok: [nev], db }]
+    static megyek() {
+        const m = new Map();
+        (CityManager.varosok || []).forEach(v => {
+            if (!v.megye || v.anyavaros) return;
+            const k = CityManager.megyeKulcs(v.megye);
+            if (!k) return;
+            const o = m.get(k) || { megye: v.megye, kulcs: k, varosok: [], db: 0 };
+            o.varosok.push(v.nev);
+            m.set(k, o);
+        });
+        // a hirdetések száma a környék-városokkal együtt
+        m.forEach(o => {
+            o.db = (CityManager.varosok || []).filter(v => o.varosok.includes(v.nev) || (v.anyavaros && o.varosok.includes(v.anyavaros)))
+                .reduce((s, v) => s + (Number(v.db) || 0), 0);
+        });
+        return [...m.values()].sort((a, b) => CityManager.megyeNev(a.megye).localeCompare(CityManager.megyeNev(b.megye), I18n.current));
+    }
+
+    static megyeAdat(megye) {
+        const k = CityManager.megyeKulcs(megye);
+        return CityManager.megyek().find(o => o.kulcs === k) || null;
+    }
+
+    // "Kovászna megye" / "Județul Covasna" / "Covasna County"
+    static megyeNev(megye) {
+        const k = CityManager.megyeKulcs(megye);
+        const lang = typeof I18n !== "undefined" ? I18n.current : "hu";
+        if (lang === "hu") return (CityManager.MEGYE_HU[k] || megye) + " megye";
+        if (lang === "ro") return "Județul " + megye;
+        return megye + " County";
+    }
+
+    // A megye fő városa (a legtöbb hirdetéssel) – ami egy várost kér (értékbecslő stb.)
+    static megyeFoVarosa(megye) {
+        const o = CityManager.megyeAdat(megye);
+        if (!o) return null;
+        return [...o.varosok].sort((a, b) => (Number((CityManager.varosAdat(b) || {}).db) || 0) - (Number((CityManager.varosAdat(a) || {}).db) || 0))[0] || null;
+    }
+
+    // Egy hely (város vagy "megye:<név>") megjelenített neve
+    static helyNev(ertek) {
+        const s = String(ertek || "");
+        return s.startsWith("megye:") ? CityManager.megyeNev(s.slice(6)) : CityManager.displayName(s);
+    }
+
     // A select teljes újratöltése a városlistával
+    //  (a keresőben, a kezdőlapon és az adminban a megyék is: value = "megye:<név>")
     static fillCitySelect(select, value) {
 
         if (!select) return;
 
-        const current = value || select.value || DataManager.currentCity;
+        const megyekkel = select.id === "citySelect" || select.dataset.megyek === "1";
+        const current = value || select.value || (megyekkel && DataManager.megye ? "megye:" + DataManager.megye : DataManager.currentCity);
 
         const nevek = CityManager.varosok.map(v => v.nev);
 
-        if (current && !nevek.includes(current)) nevek.push(current);
+        if (current && !nevek.includes(current) && !String(current).startsWith("megye:")) nevek.push(current);
 
         // A környék-város közvetlenül a városa után
         const alap = n => CityManager.displayName(CityManager.parentOf(n) || n);
         nevek.sort((a, b) => alap(a).localeCompare(alap(b), "hu") || (CityManager.isKornyek(a) - CityManager.isKornyek(b)));
 
-        select.innerHTML = nevek
+        const megyeOpciok = megyekkel
+            ? CityManager.megyek().map(o => `<option value="megye:${Utils.escape(o.megye)}" data-megye="1">${Utils.escape(CityManager.megyeNev(o.megye))}</option>`).join("")
+            : "";
+
+        select.innerHTML = megyeOpciok + nevek
             .map(n => `<option value="${Utils.escape(n)}">${Utils.escape(CityManager.displayName(n))}</option>`)
             .join("");
 

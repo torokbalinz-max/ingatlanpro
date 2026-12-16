@@ -39,7 +39,7 @@ AdminManager.renderMaintenance = function () {
         AdminManager.box().innerHTML = `
             <div class="alert alert-light d-flex flex-wrap align-items-center gap-2 mb-4">
                 <i class="fa-solid fa-city" aria-hidden="true"></i>
-                <span>${mv ? I18n.f("mtForCity", { v: Utils.escape(CityManager.displayName(mv)) }) : I18n.t("mtForAll")}</span>
+                <span>${mv ? I18n.f("mtForCity", { v: Utils.escape(CityManager.helyNev(mv)) }) : I18n.t("mtForAll")}</span>
                 <small class="text-body-secondary">${I18n.t("mtCitySwitchHint")}</small>
             </div>
 
@@ -55,7 +55,8 @@ AdminManager.renderMaintenance = function () {
                 `<button class="btn btn-outline-primary text-nowrap" id="mtValTest"><i class="fa-solid fa-bullseye" aria-hidden="true"></i> ${I18n.t("valTestBtn")}</button>`)}`;
 
         const box = AdminManager.box();
-        const varos = () => mv || null;
+        // egész megyénél a megye városai
+        const varos = () => (AdminManager.munkaMegye && AdminManager.munkaMegye() ? AdminManager.munkaVarosok() : (mv || null));
         box.querySelectorAll("[data-go-tab]").forEach(a => a.onclick = e => { e.preventDefault(); AdminManager.open(a.dataset.goTab); });
 
         document.getElementById("mtAutofix").onclick = () => {

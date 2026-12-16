@@ -40,12 +40,14 @@ AdminManager.forrasCsoportNev = (tipus, ugylet) =>
 AdminManager.renderForrasok = function () {
 
     const esc = Utils.escape;
-    const varos = AdminManager.munkaVaros;
+    const megye = AdminManager.munkaMegye ? AdminManager.munkaMegye() : null;
+    const varos = megye ? "" : AdminManager.munkaVaros;
 
-    // Város nélkül: előbb válassz várost (a Források mindig egy városé)
+    // Város nélkül (vagy egész megyére): előbb válassz várost (a Források mindig egy városé)
     if (!varos) {
         const sajat = AdminManager.sajatVarosok();
-        const lista = (CityManager.varosok || []).filter(v => !v.anyavaros && (!sajat || sajat.includes(v.nev)));
+        const megyeVarosok = megye ? AdminManager.munkaVarosok() : null;
+        const lista = (CityManager.varosok || []).filter(v => !v.anyavaros && (!sajat || sajat.includes(v.nev)) && (!megyeVarosok || megyeVarosok.includes(v.nev)));
         AdminManager.box().innerHTML = `
             <div class="card"><div class="card-body">
                 <h5>${I18n.t("fsPickCity")}</h5>

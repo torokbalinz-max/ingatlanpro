@@ -117,6 +117,9 @@ async function kontextus(req) {
         let nev = null;
         try { nev = v && v.length <= 240 ? decodeURIComponent(v).slice(0, 80) : null; } catch (e) { nev = null; }
         k.munkaVaros = nev || null;
+        // Egész megye: "megye:<név>" – a városai egyszer, kérésenként
+        const megye = require("../lib/megye").megyeKulcs(k.munkaVaros);
+        if (megye) k.munkaMegyeVarosok = await require("../lib/megye").varosai(megye).catch(() => []);
     }
 
     if (!k.admin && req.user) {
@@ -258,6 +261,14 @@ function reszSql(k, jog, params, alias = "") {
     const alap = (k.admin || globalis(k, jog)) ? "TRUE"
         : hatokorSql(k, jog, params, { varos: alias + "varos", tipus: alias + "tipus", megbizas: alias + "megbizas_id", ingatlan: alias + "id" });
     if (!k.munkaVaros || alap === "FALSE") return alap;
+    // Egész megye ("megye:Covasna"): a megye városai (a környék-városokkal) – a
+    // városnevek listáját a kontextus előre kiszámolja (k.munkaMegyeVarosok)
+    if (k.munkaMegyeVarosok) {
+        params.push(k.munkaMegyeVarosok);
+        const p = "$" + params.length + "::text[]";
+        const szuro = `(${alias}varos = ANY(${p}) OR ${alias}varos_eredeti = ANY(${p}))`;
+        return alap === "TRUE" ? szuro : `(${alap} AND ${szuro})`;
+    }
     params.push(k.munkaVaros);
     const p = "$" + params.length;
     const szuro = `(${alias}varos = ${p} OR ${alias}varos_eredeti = ${p} OR ${alias}varos IN (SELECT nev FROM varosok WHERE anyavaros = ${p}))`;

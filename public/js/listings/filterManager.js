@@ -9,9 +9,10 @@ class FilterManager {
     static tipus = "lakas";
     static ugylet = "elado";
 
-    // Többes választók: kerületek, települések (falvak)
+    // Többes választók: kerületek, települések (falvak), és megyében a városok
     static keruletMS = null;
     static telepulesMS = null;
+    static varosMS = null;
 
     static renderTypes() {
 
@@ -27,10 +28,12 @@ class FilterManager {
     static onTypeChange() {
 
         Types.applyFields("#searchAside", FilterManager.tipus, DataManager.currentCity);
+        FilterManager.helyMezok();
 
         // A darabszámok a típus / ügylet szerint változnak
         FilterManager.renderKeruletek();
         FilterManager.renderTelepulesek();
+        FilterManager.renderVarosok();
 
         document.getElementById("searchArLabel").innerText =
             I18n.t(FilterManager.ugylet === "kiado" ? "searchArRent" : "searchAr");
@@ -56,9 +59,17 @@ class FilterManager {
             onChange: () => FilterManager.apply()
         });
 
+        FilterManager.varosMS = new MultiSelect("keresoVarosMS", {
+            id: "keresoVarosok",
+            label: v => CityManager.displayName(v),
+            noOptions: () => I18n.t("msNoVillages"),
+            onChange: () => FilterManager.apply()
+        });
+
         I18n.onChange(() => {
             FilterManager.keruletMS.renderTexts();
             FilterManager.telepulesMS.renderTexts();
+            FilterManager.varosMS.renderTexts();
         });
 
         FilterManager.renderTypes();
@@ -115,18 +126,21 @@ class FilterManager {
         // Város váltás
         document.getElementById("citySelect").addEventListener("change", function () {
 
-            DataManager.setCity(this.value);
+            // Egész megye ("megye:<név>") vagy egy város
+            if (String(this.value).startsWith("megye:")) DataManager.setMegye(this.value.slice(6));
+            else DataManager.setCity(this.value);
 
             // Új városnál a kerület- és forrásszűrő nem értelmezhető
             FilterManager.keruletMS.clear(true);
             FilterManager.telepulesMS.clear(true);
+            FilterManager.varosMS.clear(true);
             document.getElementById("keresoMaxTav").value = "";
             FilterManager.selectedSources = null;
 
             // A környék-városban a település számít (kerület nincs)
             FilterManager.onTypeChange();
 
-            CityManager.loadSearchKeruletek(this.value);
+            CityManager.loadSearchKeruletek(DataManager.currentCity);
 
             if (typeof BulkEditManager !== "undefined") {
                 BulkEditManager.loadKeruletOptions();
@@ -210,11 +224,16 @@ class FilterManager {
         };
 
         const f = Types.fieldsFor(FilterManager.tipus, DataManager.currentCity);
-        const keruletek = f.kerulet && FilterManager.keruletMS ? FilterManager.keruletMS.values : [];
+        const megye = DataManager.megye || null;
+        // megyében nincs kerület (az egy városé) – helyette a városok
+        const keruletek = !megye && f.kerulet && FilterManager.keruletMS ? FilterManager.keruletMS.values : [];
         const telepulesek = f.telepules && FilterManager.telepulesMS ? FilterManager.telepulesMS.values : [];
+        const varosok = megye && FilterManager.varosMS ? FilterManager.varosMS.values : [];
 
         return {
-            varos: DataManager.currentCity,
+            varos: DataManager.helyErtek(),
+            megye,
+            varosok,
             tipus: FilterManager.tipus,
             ugylet: FilterManager.ugylet,
             hideDup: document.getElementById("hideDuplicates").checked,
@@ -246,6 +265,9 @@ class FilterManager {
 
         if ((i.tipus || "lakas") !== f.tipus) return false;
         if ((i.ugylet || "elado") !== f.ugylet) return false;
+
+        // Megyében: a kiválasztott városok (bármelyik)
+        if (f.varosok && f.varosok.length && !f.varosok.includes(i.varos)) return false;
 
         if (f.hideDup && i.dup) return false;
         if (f.onlyPhotos && !Utils.hasPhoto(i)) return false;
@@ -323,6 +345,34 @@ class FilterManager {
 
     }
 
+    // Megye: mely mezők látszanak (a kerület egy városé, megyében a városok helyette)
+    static helyMezok() {
+        const megye = !!DataManager.megye;
+        document.querySelectorAll('#searchAside [data-field="varosok"]').forEach(el => { el.style.display = megye ? "" : "none"; });
+        if (megye) document.querySelectorAll('#searchAside [data-field="kerulet"]').forEach(el => { el.style.display = "none"; });
+    }
+
+    // Megyében: a megye városai (több is kiválasztható), darabszámmal
+    static renderVarosok() {
+
+        const ms = FilterManager.varosMS;
+        if (!ms) return;
+
+        if (!DataManager.megye) { ms.setOptions([]); return; }
+
+        const db = new Map();
+        FilterManager.tipusSzerint().forEach(i => { if (i.varos) db.set(i.varos, (db.get(i.varos) || 0) + 1); });
+
+        const o = CityManager.megyeAdat(DataManager.megye);
+        const nevek = new Set([...(o ? o.varosok : []), ...(DataManager.ingatlanok || []).map(i => i.varos).filter(Boolean)]);
+        const lista = [...nevek]
+            .map(n => ({ value: n, label: CityManager.displayName(n), count: db.get(n) || 0 }))
+            .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, I18n.current));
+
+        ms.setOptions(lista);
+
+    }
+
     // Háznál, teleknél (és a környék-városban mindennél): a városban / melyik faluban
     static renderTelepulesek() {
 
@@ -372,7 +422,10 @@ class FilterManager {
 
         let html = "";
 
-        if (anya) {
+        if (DataManager.megye) {
+            // megyében a környék-városok is benne vannak
+            html = "";
+        } else if (anya) {
             html = `<i class="fa-solid fa-tree-city" aria-hidden="true"></i>
                 <div>
                     <span>${I18n.f("kornyekHintIn", { varos: Utils.escape(CityManager.displayName(anya)) })}</span>
@@ -413,6 +466,9 @@ class FilterManager {
 
         DataManager.szurtIngatlanok = lista;
 
+        // A felső szűrősáv gombjai, címkéi (js/listings/filterBar.js)
+        if (typeof FilterBar !== "undefined") FilterBar.update(f, lista.length);
+
         Utils.szam(document.getElementById("searchResultCount"), String(lista.length));
         const mob = document.getElementById("searchResultCountMobile");
         if (mob) mob.innerText = lista.length;
@@ -445,6 +501,7 @@ class FilterManager {
         document.getElementById("allapot").value = "";
         FilterManager.keruletMS.clear(true);
         FilterManager.telepulesMS.clear(true);
+        FilterManager.varosMS.clear(true);
         document.getElementById("keresoHely").value = "";
         document.getElementById("keresoJelleg").value = "";
         document.getElementById("keresoMaxTav").value = "";
@@ -464,7 +521,8 @@ class FilterManager {
         const f = DataManager.filter;
         const chips = [];
 
-        const varosNev = CityManager.displayName(f.varos || DataManager.currentCity);
+        const varosNev = CityManager.helyNev(f.varos || DataManager.helyErtek())
+            + (f.varosok && f.varosok.length ? ": " + FilterManager.felsorol(f.varosok.map(v => CityManager.displayName(v))) : "");
         chips.push(`<i class="${Types.get(f.tipus).icon}"></i> ${Types.label(f.tipus)} · ${Types.ugyletLabel(f.ugylet)}`);
         chips.push(`<i class="fa-solid fa-city"></i> ${Utils.escape(varosNev)}`);
 

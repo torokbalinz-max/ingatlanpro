@@ -363,7 +363,8 @@ router.get("/api/admin/duplicates", csapat.csakGlobalis("ellenorzes"), async (re
         // a felül kiválasztott város (Admin → Város): csak az ottani csoportok
         const mv = (await csapat.kontextus(req)).munkaVaros;
         if (!mv) return res.json(v);
-        const nevek = new Set([mv, ...(await db.query("SELECT nev FROM varosok WHERE anyavaros = $1", [mv])).rows.map(x => x.nev)]);
+        const megyeVarosok = (await csapat.kontextus(req)).munkaMegyeVarosok;
+        const nevek = megyeVarosok ? new Set(megyeVarosok) : new Set([mv, ...(await db.query("SELECT nev FROM varosok WHERE anyavaros = $1", [mv])).rows.map(x => x.nev)]);
         res.json({ ...v, valoszinu: (v.valoszinu || []).filter(g => (g.tagok || []).some(t => nevek.has(t.varos))) });
     } catch (err) {
         hiba(res, err);

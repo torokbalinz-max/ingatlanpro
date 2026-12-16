@@ -1058,7 +1058,14 @@ async function varosSzinkron(csoportok, job, opts = {}) {
 
 // Egy város és a hozzá tartozó "<város> és környéke" város(ok) neve
 async function varosCsoport(varos) {
-    const nevek = new Set([].concat(varos || []).map(v => String(v).trim()).filter(Boolean));
+    // "megye:<név>" -> a megye városai
+    const megyeMod = require("../lib/megye");
+    const kibont = [];
+    for (const v of [].concat(varos || [])) {
+        const m = megyeMod.megyeKulcs(v);
+        if (m) kibont.push(...await megyeMod.varosai(m)); else kibont.push(v);
+    }
+    const nevek = new Set(kibont.map(v => String(v).trim()).filter(Boolean));
     if (!nevek.size) return null;
     const r = await db.query("SELECT nev FROM varosok WHERE anyavaros = ANY($1::text[])", [[...nevek]]).catch(() => ({ rows: [] }));
     r.rows.forEach(x => nevek.add(x.nev));

@@ -19,12 +19,32 @@ class DataManager {
 
     }
 
+    // Egész megye (2026-12-16): ha be van állítva, a megye minden városának hirdetései
+    // töltődnek be; a currentCity ilyenkor a megye fő városa (ami egy várost kér)
+    static megye = (() => { try { return localStorage.getItem("megye") || null; } catch (e) { return null; } })();
+
     static setCity(city) {
 
         DataManager.currentCity = city;
+        DataManager.megye = null;
 
-        try { localStorage.setItem("city", city); } catch (e) { /* nem kritikus */ }
+        try { localStorage.setItem("city", city); localStorage.removeItem("megye"); } catch (e) { /* nem kritikus */ }
 
+    }
+
+    static setMegye(megye) {
+
+        DataManager.megye = megye || null;
+        const fo = megye ? CityManager.megyeFoVarosa(megye) : null;
+        if (fo) DataManager.currentCity = fo;
+
+        try { if (megye) localStorage.setItem("megye", megye); else localStorage.removeItem("megye"); if (fo) localStorage.setItem("city", fo); } catch (e) { /* nem kritikus */ }
+
+    }
+
+    // A kiválasztott hely a városválasztó értékeként: város, vagy "megye:<név>"
+    static helyErtek() {
+        return DataManager.megye ? "megye:" + DataManager.megye : DataManager.currentCity;
     }
 
     // Az aktuális város ingatlanjainak betöltése, majd a
@@ -33,7 +53,12 @@ class DataManager {
 
         DataManager.loadFavoriteIds();
 
-        return fetch("/api/ingatlanok?city=" + encodeURIComponent(DataManager.currentCity))
+        // a megye csak akkor, ha még létezik (közben törölhették a városait)
+        if (DataManager.megye && CityManager.varosok && CityManager.varosok.length && !CityManager.megyeAdat(DataManager.megye)) DataManager.megye = null;
+
+        return fetch(DataManager.megye
+            ? "/api/ingatlanok?megye=" + encodeURIComponent(DataManager.megye)
+            : "/api/ingatlanok?city=" + encodeURIComponent(DataManager.currentCity))
 
             .then(response => {
 
@@ -52,6 +77,7 @@ class DataManager {
                 DataManager.ingatlanok = rows;
 
                 FilterManager.renderSources();
+                FilterManager.renderVarosok();
                 FilterManager.renderTelepulesek();
                 FilterManager.renderKeruletek();
                 FilterManager.renderKornyekHint();

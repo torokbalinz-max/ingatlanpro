@@ -107,3 +107,166 @@ select.citySearchNative { display: none !important; }
 @media (max-width: 767.98px) {
     .admVaros .citySearch { width: 60vw; }
 }
+
+/* Megyék a városkeresőben */
+.citySearch .csCim {
+    padding: .55rem .7rem .25rem;
+    font-size: .72rem;
+    font-weight: 600;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--bs-secondary-color);
+}
+.citySearch .csMegye .csNev i { color: rgb(var(--bs-primary-rgb)); font-size: .85em; margin-right: .15rem; }
+
+/* ==========================================================================
+   Felső szűrősáv (js/listings/filterBar.js) – a régi bal oldali kereső helyett
+   ========================================================================== */
+
+#adSearchSide { display: none !important; }
+
+.filterBar {
+    position: sticky;
+    top: calc(var(--ip-nav-h, 68px) + .5rem);
+    z-index: 1030;
+    margin-bottom: .25rem;
+    padding: .55rem .6rem;
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 16px;
+    box-shadow: 0 1px 2px rgba(11, 38, 30, .05), 0 8px 24px rgba(11, 38, 30, .06);
+}
+
+.fbRow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: .5rem; min-width: 0; }
+.fbRow > .fbUgylet, .fbRow > .fbEnd { align-self: center; }
+.fbScroll { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; flex: 1 1 auto; min-width: 0; }
+.fbEnd { display: flex; align-items: center; gap: .5rem; flex: 0 0 auto; margin-left: auto; }
+
+/* Eladó / kiadó: egy kis kapcsoló */
+.fbUgylet { flex: 0 0 auto; background: var(--bs-tertiary-bg); border-radius: 999px; padding: 3px; }
+.fbUgylet .btn {
+    border: 0; border-radius: 999px !important; padding: .35rem .85rem; font-weight: 600; font-size: .9rem;
+    color: var(--bs-secondary-color); background: transparent;
+}
+.fbUgylet .btn-check:checked + .btn { background: var(--bs-body-bg); color: var(--bs-body-color); box-shadow: 0 1px 3px rgba(11, 38, 30, .14); }
+.fbUgylet .btn-check:focus-visible + .btn { outline: 2px solid rgb(var(--bs-primary-rgb)); outline-offset: 1px; }
+
+/* A szűrőgombok */
+.fbBtn {
+    display: inline-flex; align-items: center; gap: .45rem;
+    height: 2.4rem; padding: 0 .85rem;
+    border: 1px solid var(--bs-border-color); border-radius: 999px;
+    background: var(--bs-body-bg); color: var(--bs-body-color);
+    font-size: .92rem; font-weight: 500; white-space: nowrap;
+    transition: border-color .15s, background-color .15s, color .15s;
+}
+.fbBtn:hover { border-color: rgba(var(--bs-primary-rgb), .55); }
+.fbBtn:active { transform: translateY(1px); }
+.fbBtn:focus-visible { outline: 2px solid rgb(var(--bs-primary-rgb)); outline-offset: 2px; }
+.fbBtn .fbChev { font-size: .7em; opacity: .6; transition: transform .15s; }
+.fbBtn.nyitva .fbChev { transform: rotate(180deg); }
+.fbBtn.aktiv, .fbBtn.nyitva { border-color: rgb(var(--bs-primary-rgb)); background: rgba(var(--bs-primary-rgb), .08); color: rgb(var(--bs-primary-rgb)); }
+.fbBtn [data-fb-label] { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
+.fbHelyBtn [data-fb-label] { font-weight: 600; }
+.fbBadge {
+    display: inline-grid; place-items: center; min-width: 1.25rem; height: 1.25rem; padding: 0 .3rem;
+    border-radius: 999px; background: rgb(var(--bs-primary-rgb)); color: #fff; font-size: .72rem; font-weight: 700;
+}
+[data-bs-theme="dark"] .fbBadge { color: #06140f; }
+
+.fbCount { white-space: nowrap; color: var(--bs-secondary-color); font-size: .9rem; }
+.fbCount b { color: var(--bs-body-color); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.fbSave { display: inline-flex; align-items: center; gap: .4rem; border-radius: 999px; padding: .4rem .8rem; font-size: .9rem; font-weight: 500; color: rgb(var(--bs-primary-rgb)); }
+.fbSave:hover { background: rgba(var(--bs-primary-rgb), .08); }
+
+/* Aktív szűrők */
+.fbChips { display: flex; align-items: center; gap: .5rem; padding-top: .55rem; margin-top: .55rem; border-top: 1px solid var(--bs-border-color); }
+.fbChipList { display: flex; flex-wrap: wrap; gap: .35rem; flex: 1 1 auto; min-width: 0; }
+.fbChip {
+    display: inline-flex; align-items: center; gap: .4rem; padding: .2rem .55rem .2rem .7rem;
+    border: 0; border-radius: 999px; background: rgba(var(--bs-primary-rgb), .1); color: rgb(var(--bs-primary-rgb));
+    font-size: .84rem; font-weight: 500; max-width: 100%;
+}
+.fbChip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fbChip i { font-size: .8em; opacity: .7; }
+.fbChip:hover { background: rgba(var(--bs-primary-rgb), .18); }
+.fbChip:hover i { opacity: 1; }
+.fbReset { flex: 0 0 auto; white-space: nowrap; text-decoration: none; }
+
+/* Panelek */
+.fbPanel {
+    position: absolute; z-index: 1040;
+    width: 360px; max-width: calc(100vw - 2rem);
+    background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: 16px;
+    box-shadow: 0 2px 6px rgba(11, 38, 30, .08), 0 24px 52px rgba(11, 38, 30, .18);
+}
+.fbPanelWide { width: 640px; }
+.fbPanelHead { display: flex; justify-content: space-between; align-items: center; padding: .9rem 1rem .4rem; font-weight: 600; }
+.fbPanelHead .btn-close { font-size: .7rem; }
+.fbPanel > .typeGrid { padding: .5rem 1rem 1rem; }
+.fbPanelBody { padding: .5rem 1rem 1rem; max-height: min(62vh, 560px); overflow-y: auto; overscroll-behavior: contain; }
+.fbPanelFoot { display: flex; justify-content: space-between; align-items: center; padding: .6rem 1rem; border-top: 1px solid var(--bs-border-color); }
+.fbPanelFoot .btn-link { text-decoration: none; color: var(--bs-secondary-color); }
+
+.fbGrid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1.25rem; align-items: start; }
+.fbRange { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.fbRange .form-label { margin-bottom: .2rem; color: var(--bs-secondary-color); }
+
+.fbPresets { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .8rem; }
+.fbPreset, .fbRoom {
+    border: 1px solid var(--bs-border-color); border-radius: 999px; background: var(--bs-body-bg); color: var(--bs-body-color);
+    padding: .3rem .7rem; font-size: .85rem; font-variant-numeric: tabular-nums;
+}
+.fbPreset:hover, .fbRoom:hover { border-color: rgba(var(--bs-primary-rgb), .55); }
+.fbPreset.aktiv, .fbRoom.aktiv { background: rgb(var(--bs-primary-rgb)); border-color: rgb(var(--bs-primary-rgb)); color: #fff; }
+[data-bs-theme="dark"] .fbPreset.aktiv, [data-bs-theme="dark"] .fbRoom.aktiv { color: #06140f; }
+.fbRooms { display: grid; grid-template-columns: repeat(5, 1fr); gap: .4rem; }
+.fbRoom { padding: .5rem 0; font-weight: 600; }
+
+.fbSources { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--bs-border-color); }
+.fbPanel .switchList { display: grid; gap: .4rem; align-self: end; }
+
+.fbBackdrop { position: fixed; inset: 0; z-index: 1035; background: rgba(6, 20, 15, .45); }
+
+@media (prefers-reduced-motion: no-preference) {
+    .fbPanel:not([hidden]) { animation: fbBe .14s ease-out; }
+    @keyframes fbBe { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+}
+
+/* Közepes képernyő: a mentés csak ikon */
+@media (max-width: 1499.98px) {
+    .fbSave span { display: none; }
+}
+
+/* Telefon: a sáv oldalra görgethető, a panelek alulról nyíló lapok */
+@media (max-width: 767.98px) {
+    .filterBar { top: calc(var(--ip-nav-h, 60px) + .25rem); padding: .45rem; border-radius: 14px; }
+    .fbRow { display: flex; flex-wrap: wrap; row-gap: .45rem; }
+    .fbUgylet { order: 1; }
+    .fbEnd { order: 2; }
+    .fbCount span { display: none; }
+    .fbScroll {
+        order: 3; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+        margin: 0 -.45rem; padding: 0 .45rem 2px;
+        mask-image: linear-gradient(90deg, #000 92%, transparent);
+    }
+    .fbScroll::-webkit-scrollbar { display: none; }
+    .fbBtn { height: 2.3rem; padding: 0 .75rem; font-size: .9rem; }
+    .fbPanel, .fbPanelWide {
+        position: fixed; left: 0 !important; right: 0; bottom: 0; top: auto !important;
+        width: 100%; max-width: none; border-radius: 18px 18px 0 0; border-bottom: 0;
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+    .fbPanelBody { max-height: 62vh; }
+    .fbGrid2 { grid-template-columns: 1fr; }
+    .fbPanel input, .fbPanel select { font-size: 16px; }
+    body.fbLapNyitva { overflow: hidden; }
+    /* a lap a telefonos alsó menüsáv fölött legyen */
+    body.fbLapNyitva .filterBar { z-index: 1100; }
+    .fbBackdrop { z-index: 1090; }
+    @media (prefers-reduced-motion: no-preference) {
+        .fbPanel:not([hidden]) { animation: fbLap .2s ease-out; }
+        @keyframes fbLap { from { transform: translateY(24px); opacity: .6; } to { transform: none; opacity: 1; } }
+    }
+}
+.fbPanelBody .citySearch { margin-bottom: 1rem; }

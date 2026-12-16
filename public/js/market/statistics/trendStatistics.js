@@ -208,6 +208,7 @@ class TrendStatistics {
         const keruletek = Array.isArray(f.keruletek) && f.keruletek.length ? f.keruletek : (f.kerulet ? [f.kerulet] : []);
         const telepulesek = Array.isArray(f.telepulesek) && f.telepulesek.length ? f.telepulesek : (f.telepules ? [f.telepules] : []);
         if (keruletek.length) p.set("keruletek", keruletek.join("|"));
+        if (Array.isArray(f.varosok) && f.varosok.length) p.set("varosok", f.varosok.join("|"));
         if (telepulesek.length) p.set("telepulesek", telepulesek.join("|"));
         ["allapot", "jelleg", "minNm", "maxNm", "minEmelet", "maxEmelet", "minSzoba", "maxSzoba"].forEach(k => tesz(k, f[k]));
 

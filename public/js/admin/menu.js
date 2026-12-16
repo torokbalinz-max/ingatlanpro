@@ -144,6 +144,19 @@ AdminManager.varosSzekcio = function () {
     return !!(g && g.szekcio === "varos");
 };
 
+// Egész megye kiválasztva ("megye:<név>") -> a megye neve, különben null
+AdminManager.munkaMegye = function () {
+    const v = String(AdminManager.munkaVaros || "");
+    return v.startsWith("megye:") ? v.slice(6) : null;
+};
+
+// A kiválasztott hely városai (megyénél a megye városai; üres = minden város)
+AdminManager.munkaVarosok = function () {
+    const m = AdminManager.munkaMegye();
+    if (m) { const o = CityManager.megyeAdat(m); return o ? o.varosok : []; }
+    return AdminManager.munkaVaros ? [AdminManager.munkaVaros] : [];
+};
+
 AdminManager.munkaVarosBeallit = function (v) {
     AdminManager.munkaVaros = v || "";
     try { localStorage.setItem("ip_adm_varos", AdminManager.munkaVaros); } catch (e) { /* nem baj */ }
@@ -154,8 +167,10 @@ AdminManager.munkaVarosEllenoriz = function () {
     // amíg a városok listája nincs betöltve, nem döntünk (különben elveszne a választás)
     if (!(CityManager.varosok || []).length) return;
     const sajat = AdminManager.sajatVarosok();
-    const van = n => (CityManager.varosok || []).some(v => v.nev === n);
-    if (AdminManager.munkaVaros && (!van(AdminManager.munkaVaros) || (sajat && !sajat.includes(AdminManager.munkaVaros)))) AdminManager.munkaVarosBeallit("");
+    const van = n => String(n).startsWith("megye:") ? !!CityManager.megyeAdat(n.slice(6)) : (CityManager.varosok || []).some(v => v.nev === n);
+    // megye csak az egész oldalra jogosultnak (a városra szóló jog nem terjed a megyére)
+    const megyeRossz = AdminManager.munkaMegye() && sajat;
+    if (AdminManager.munkaVaros && (!van(AdminManager.munkaVaros) || megyeRossz || (sajat && !AdminManager.munkaMegye() && !sajat.includes(AdminManager.munkaVaros)))) AdminManager.munkaVarosBeallit("");
     // egy városra kapott munkatárs: az az egy város
     if (!AdminManager.munkaVaros && sajat && sajat.length === 1) AdminManager.munkaVarosBeallit(sajat[0]);
     // első alkalommal: az oldal mostani városa legyen kiválasztva (utána a választás megmarad)
@@ -178,6 +193,7 @@ AdminManager.varosValaszto = function () {
             <span class="visually-hidden">${esc(I18n.t("admCityLabel"))}</span>
             <select id="admVaros" class="form-select form-select-sm" aria-label="${esc(I18n.t("admCityLabel"))}">
                 ${!sajat || sajat.length > 1 ? `<option value="">${esc(I18n.t(sajat ? "admCityMine" : "admCityAll"))}</option>` : ""}
+                ${!sajat ? CityManager.megyek().filter(o => o.varosok.length > 1).map(o => `<option value="megye:${esc(o.megye)}" ${"megye:" + o.megye === AdminManager.munkaVaros ? "selected" : ""}>${esc(CityManager.megyeNev(o.megye))}</option>`).join("") : ""}
                 ${lista.map(n => `<option value="${esc(n)}" ${n === AdminManager.munkaVaros ? "selected" : ""}>${esc(CityManager.displayName(n))}</option>`).join("")}
             </select>
         </label>`;

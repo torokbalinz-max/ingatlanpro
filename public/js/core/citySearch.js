@@ -92,6 +92,19 @@ class CitySearch {
     }
 
     static adat(ertek) {
+        // Egész megye ("megye:<név>")
+        if (String(ertek).startsWith("megye:") && typeof CityManager !== "undefined") {
+            const m = String(ertek).slice(6);
+            const o = CityManager.megyeAdat(m);
+            const hu = CityManager.MEGYE_HU[CityManager.megyeKulcs(m)];
+            return {
+                megyeSor: true,
+                ro: null, megye: null,
+                varosDb: o ? o.varosok.length : 0,
+                db: o ? o.db : null,
+                nevek: [m, hu, hu && hu + " megye", "Județul " + m, "judet " + m].filter(Boolean)
+            };
+        }
         const v = typeof CityManager !== "undefined" ? CityManager.varosAdat(ertek) : null;
         const kulcs = CitySearch.norm(ertek).replace(/ /g, "");
         const alias = Object.entries(CitySearch.ALIAS).find(([k]) => CitySearch.norm(k).replace(/ /g, "") === kulcs);
@@ -178,7 +191,9 @@ class CitySearch {
             const varosok = minden.filter(o => o.ertek !== "");
 
             if (!q || input.value === kijelolt()) {
-                talalatok = [...ures, ...varosok];
+                // üresen: előbb a megyék, utána a városok (csoportcímmel)
+                const megyek = varosok.filter(o => o.megyeSor), csak = varosok.filter(o => !o.megyeSor);
+                talalatok = [...ures, ...megyek, ...csak];
             } else {
                 talalatok = varosok
                     .map(o => ({ ...o, p: Math.max(CitySearch.pont(q, o.nev), ...o.nevek.map(n => CitySearch.pont(q, n)) ) }))
@@ -188,11 +203,22 @@ class CitySearch {
 
             const qKiemel = q && input.value !== kijelolt() ? q : "";
             const darab = CitySearch.t("citySearchCount", "hirdetés");
+            const vanMegye = talalatok.some(o => o.megyeSor) && talalatok.some(o => !o.megyeSor && o.ertek !== "");
+            let elozoTipus = null;
             lista.innerHTML = talalatok.length
                 ? talalatok.map((o, k) => {
-                    const masik = [o.ro && CitySearch.norm(o.ro) !== CitySearch.norm(o.nev) ? o.ro : null, o.megye && CitySearch.norm(o.megye) !== CitySearch.norm(o.ro || "") ? o.megye : null].filter(Boolean).join(" · ");
-                    return `<li role="option" id="${listaId}_${k}" data-k="${k}" class="${o.ertek === sel.value ? "kivalasztott" : ""}" aria-selected="${o.ertek === sel.value}">
-                        <span class="csNev">${kiemel(o.nev, qKiemel)}</span>
+                    // csoportcím (Megyék / Városok), ha mindkettő van a listában
+                    let cim = "";
+                    const tipus = o.ertek === "" ? "ures" : (o.megyeSor ? "megye" : "varos");
+                    if (vanMegye && !qKiemel && tipus !== elozoTipus && tipus !== "ures") {
+                        cim = `<li class="csCim" role="presentation">${CitySearch.esc(CitySearch.t(tipus === "megye" ? "citySearchCounties" : "citySearchCities", tipus === "megye" ? "Megyék" : "Városok"))}</li>`;
+                    }
+                    elozoTipus = tipus;
+                    const masik = o.megyeSor
+                        ? CitySearch.t("citySearchCityCount", "{n} város").replace("{n}", o.varosDb)
+                        : [o.ro && CitySearch.norm(o.ro) !== CitySearch.norm(o.nev) ? o.ro : null, o.megye && CitySearch.norm(o.megye) !== CitySearch.norm(o.ro || "") ? o.megye : null].filter(Boolean).join(" · ");
+                    return `${cim}<li role="option" id="${listaId}_${k}" data-k="${k}" class="${o.ertek === sel.value ? "kivalasztott" : ""}${o.megyeSor ? " csMegye" : ""}" aria-selected="${o.ertek === sel.value}">
+                        <span class="csNev">${o.megyeSor ? '<i class="fa-solid fa-map" aria-hidden="true"></i> ' : ""}${kiemel(o.nev, qKiemel)}</span>
                         ${masik ? `<span class="csMasik">${kiemel(masik, qKiemel)}</span>` : ""}
                         ${o.db ? `<span class="csDb">${o.db} ${CitySearch.esc(darab)}</span>` : ""}
                     </li>`;

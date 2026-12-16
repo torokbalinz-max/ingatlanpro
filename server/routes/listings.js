@@ -26,12 +26,20 @@ router.get("/api/ingatlanok", async (req, res) => {
     try {
 
         const city = req.query.city;
+        // Egész megye (2026-12-16): a megye összes városa (és a környék-városaik) egyszerre
+        const megye = String(req.query.megye || "").trim();
         // A teszthirdetéseket (Admin → Tesztelés) csak az admin és a tesztfiókok látják
         const tesztSzur = require("../services/teszt").lat(req) ? "" : " AND NOT COALESCE(i.teszt, false)";
 
-        const result = city
-            ? await db.query(`SELECT ${LISTA_MEZOK} FROM ingatlanok i WHERE i.varos = $1 AND i.statusz = 'aktiv'${tesztSzur} ORDER BY i.id`, [city])
-            : await db.query(`SELECT ${LISTA_MEZOK} FROM ingatlanok i WHERE i.statusz = 'aktiv'${tesztSzur} ORDER BY i.id`);
+        let result;
+        if (megye) {
+            const nevek = await require("../lib/megye").varosai(megye);
+            result = await db.query(`SELECT ${LISTA_MEZOK} FROM ingatlanok i WHERE i.varos = ANY($1::text[]) AND i.statusz = 'aktiv'${tesztSzur} ORDER BY i.id`, [nevek]);
+        } else {
+            result = city
+                ? await db.query(`SELECT ${LISTA_MEZOK} FROM ingatlanok i WHERE i.varos = $1 AND i.statusz = 'aktiv'${tesztSzur} ORDER BY i.id`, [city])
+                : await db.query(`SELECT ${LISTA_MEZOK} FROM ingatlanok i WHERE i.statusz = 'aktiv'${tesztSzur} ORDER BY i.id`);
+        }
 
         // Más oldalról átvett hirdetés: a forrás szövegét (címét) nyilvánosan nem
         // mutatjuk – a felület az adatokból (típus, szobák, város) állít össze címet

@@ -69,8 +69,8 @@ AdminManager.adsDraw = function () {
     const v = AdminManager.ads.adat || {};
     const esc = Utils.escape;
     // A kiválasztott város (Admin → Város): csak az ott megjelenő reklámok (a minden városra szólók is)
-    const mv = AdminManager.munkaVaros;
-    const lista = (Array.isArray(v.hirdetesek) ? v.hirdetesek : []).filter(h => !mv || !Array.isArray(h.varosok) || !h.varosok.length || h.varosok.includes(mv));
+    const mvk = AdminManager.munkaVarosok ? AdminManager.munkaVarosok() : (AdminManager.munkaVaros ? [AdminManager.munkaVaros] : []);
+    const lista = (Array.isArray(v.hirdetesek) ? v.hirdetesek : []).filter(h => !mvk.length || !Array.isArray(h.varosok) || !h.varosok.length || h.varosok.some(x => mvk.includes(x)));
     const ossz = v.osszesites || { megjelenes: 0, kattintas: 0 };
     const b = { mutat: true, helyorzo: true, email: "", helyek: {}, ...(v.beallitas || {}) };
     const napok = v.napok || AdminManager.ads.napok;
@@ -637,7 +637,7 @@ AdminManager.adsEditor = function (h) {
                         <span class="form-label d-block">${I18n.t("adsFCities")}</span>
                         <div class="d-flex flex-wrap gap-2" id="adsEdVarosok">
                             ${(CityManager.varosok || []).filter(v => !v.anyavaros).map(v => {
-                                const be = Array.isArray(h.varosok) && h.varosok.length ? h.varosok.includes(v.nev) : (uj && AdminManager.munkaVaros === v.nev);
+                                const be = Array.isArray(h.varosok) && h.varosok.length ? h.varosok.includes(v.nev) : (uj && (AdminManager.munkaVarosok ? AdminManager.munkaVarosok() : [AdminManager.munkaVaros]).includes(v.nev));
                                 return `<label class="form-check form-check-inline m-0"><input class="form-check-input" type="checkbox" value="${esc(v.nev)}" ${be ? "checked" : ""}> <span class="form-check-label">${esc(CityManager.displayName(v.nev))}</span></label>`;
                             }).join("")}
                         </div>
