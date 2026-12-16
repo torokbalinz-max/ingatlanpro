@@ -126,7 +126,24 @@ AdminManager.valuationTest = function (boxId) {
             ${st.uj ? `<p class="small mt-3 mb-0"><i class="fa-solid fa-ruler-combined" aria-hidden="true"></i> ${I18n.f("valTestStability", {
                 elozo: Utils.num(st.elozo ? st.elozo.atlag : 0, 2), elozoMax: Utils.num(st.elozo ? st.elozo.max : 0, 1),
                 uj: Utils.num(st.uj.atlag, 2), ujMax: Utils.num(st.uj.max, 1)
-            })}</p>` : ""}`;
+            })}</p>` : ""}
+            <div id="${boxId}_v7" class="mt-3"><div class="spinner-border spinner-border-sm text-primary"></div></div>`;
+
+        // A 7. változat (gépi tanulás + kalibrált sáv) mérése: keresztvalidáció
+        fetch("/api/admin/ertekbecslo-teszt7?" + q).then(r => r.json()).then(k => {
+            const el = document.getElementById(boxId + "_v7");
+            if (!el) return;
+            if (!k.hasznalhato) { el.innerHTML = `<p class="small text-body-secondary mb-0">${I18n.t("valT7NotEnough")}</p>`; return; }
+            const sor = (l, o, vastag) => `<tr><td>${l}</td><td class="text-end ${vastag ? "fw-semibold" : ""}">${o.medianHiba} %</td><td class="text-end ${vastag ? "fw-semibold" : ""}">${o.atlagHiba} %</td><td class="text-end ${vastag ? "fw-semibold" : ""}">${o.tizSzazalekonBelul} %</td></tr>`;
+            el.innerHTML = `
+                <h6>${I18n.f("valT7Title", { n: k.n, k: k.hajtasok })}</h6>
+                <div class="table-responsive"><table class="table table-sm statTable mb-2">
+                    <thead><tr><th></th><th class="text-end">${I18n.t("valTestMedian")}</th><th class="text-end">${I18n.t("valTestMean")}</th><th class="text-end">${I18n.t("valTestWithin")}</th></tr></thead>
+                    <tbody>${sor(I18n.t("valT7Row6"), k.v6)}${sor(I18n.t("valT7Trees"), k.fak)}${sor(I18n.t("valT7Row7"), k.v7, true)}</tbody>
+                </table></div>
+                <p class="small mb-0">${I18n.f(k.kevert ? "valT7Blend" : "valT7Kept", { v6: k.keveresArany6, fak: 100 - k.keveresArany6 })}
+                ${I18n.f("valT7Band", { lef: k.szukSavLefedettseg, lef80: k.savLefedettseg, szel: Utils.num(k.savAtlagSzelesseg, 1) })}</p>`;
+        }).catch(() => { const el = document.getElementById(boxId + "_v7"); if (el) el.innerHTML = ""; });
     }).catch(() => { box.innerHTML = `<div class="alert alert-danger">${I18n.t("alertLoadError")}</div>`; });
 
 };

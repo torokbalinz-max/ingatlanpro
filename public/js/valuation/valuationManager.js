@@ -328,7 +328,8 @@ class ValuationManager {
             <div class="d-flex justify-content-between small text-body-secondary">
                 <span>${Utils.eur(d.low)}</span>
                 <span>${Utils.eur(d.high)}</span>
-            </div>`;
+            </div>
+            ${d.low80 && d.high80 ? `<div class="small text-body-secondary mt-1">${I18n.f("valWideBand", { low: Utils.eur(d.low80), high: Utils.eur(d.high80) })}</div>` : ""}`;
 
         // Piaci háttér: mediánok (a kilógó árak nem húzzák el), a keresett ingatlan szegmensében
         const uj = d.segment === "uj";
@@ -509,7 +510,11 @@ class ValuationManager {
             <ul class="small mb-2 valMethodList">
                 <li>${I18n.t("valByComparables")}: <b>${ar(m.comparableEstimate)}</b> <span class="text-body-secondary">(${m.comparableWeight}%)</span></li>
                 ${m.modelEstimate ? `<li>${I18n.t("valByModel")}: <b>${ar(m.modelEstimate)}</b> <span class="text-body-secondary">(${m.modelWeight}%)</span></li>` : ""}
+                ${m.v7 ? `<li>${I18n.t("valByTrees")}: <b>${ar(m.v7.treesEstimate)}</b>${m.v7.blended ? ` <span class="text-body-secondary">(${m.v7.treesWeight}%)</span>` : ""}</li>` : ""}
             </ul>
+            ${m.v7 ? `<p class="small text-body-secondary mb-2">${I18n.f(m.v7.blended ? "valV7Blended" : "valV7Kept", {
+                v6: m.v7.v6Weight, fak: m.v7.treesWeight, hiba: Utils.num(m.v7.measuredMedianError, 1), lef: m.v7.measuredCoverage, lef80: m.v7.measuredWideCoverage, n: m.v7.tested
+            })}</p>` : ""}
             ${igazitas}
             ${tenyezok ? `
                 <div class="small text-body-secondary mb-1">${I18n.f("valFactorsTitle", { base: Utils.eurNm(m.baseArNm) })}</div>

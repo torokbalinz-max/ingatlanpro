@@ -3,7 +3,10 @@
 // ============================================================
 
 const express = require("express");
-const { becsles, teszt, helySzorzok } = require("../services/valuation");
+const { teszt, helySzorzok } = require("../services/valuation");
+// A 7. változat (a 6. + gépi tanulás + kalibrált ársáv); hiba esetén magától a 6.-ot adja
+const v7 = require("../services/valuation7");
+const becsles = v7.becsles;
 const { hiba, csakAdmin, csakBelepve } = require("../lib/http");
 const csapat = require("../services/csapat");
 
@@ -31,6 +34,15 @@ router.get("/api/valuation", csakBelepve, async (req, res) => {
 router.get("/api/admin/ertekbecslo-teszt", csapat.csakResz("beolvasas"), async (req, res) => {
     try {
         res.json(await teszt(String(req.query.varos || ""), String(req.query.tipus || "lakas"), String(req.query.ugylet || "elado")));
+    } catch (err) {
+        hiba(res, err);
+    }
+});
+
+// A 7. változat mérése (keresztvalidáció): a 6. és a 7. hibája, az ársáv lefedettsége
+router.get("/api/admin/ertekbecslo-teszt7", csapat.csakResz("beolvasas"), async (req, res) => {
+    try {
+        res.json(await v7.teszt(String(req.query.varos || ""), String(req.query.tipus || "lakas"), String(req.query.ugylet || "elado")));
     } catch (err) {
         hiba(res, err);
     }

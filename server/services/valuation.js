@@ -1769,5 +1769,5 @@ async function helySzorzok(varos, tipus = "lakas", ugylet = "elado") {
 
 module.exports = {
     becsles, teszt, ujEpitesu, helySzorzok,
-    _belso: { szamol, szamol4, becsles4, V4, szamolRegi, modellIllesztes, modellTenyezok, tisztitPool, adatok, kornyezet, celAdat, pontosHelyek, ikrek, tisztaLink, T, ELOZETES, ERO }
+    _belso: { szamol, szamol4, becsles4, V4, szamolRegi, modellIllesztes, modellTenyezok, tisztitPool, adatok, kornyezet, celAdat, pontosHelyek, ikrek, tisztaLink, T, ELOZETES, ERO, otodik, emeletSzam, emeletOssz, median }
 };
