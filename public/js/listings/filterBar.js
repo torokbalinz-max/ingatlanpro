@@ -1,10 +1,10 @@
 // ============================================================
 //  Felső szűrősáv (2026-12-16)
 //
-//  A régi bal oldali kereső helyett: egy sor gomb (Eladó/Kiadó, Típus, Hely,
-//  Ár, Alapterület, Szobák, Több szűrő), mindegyik saját lenyíló panellel;
-//  alatta az aktív szűrők címkékként (egy kattintással törölhetők).
-//  Telefonon a sáv oldalra görgethető, a panelek alulról nyíló lapok.
+//  A bal oldali kereső kiegészítői: gyors ársávok, méretsávok, szobagombok,
+//  az aktív szűrők címkékként (egy kattintással törölhetők), csoportonkénti
+//  törlés, és kis képernyőn az összecsukás. (Egy rövid ideig felső, lenyíló
+//  sáv volt – a felhasználó a mindent egyszerre mutató oldalsávot kérte vissza.)
 //
 //  A mezők a régiek (ugyanazok az azonosítók), a szűrést továbbra is a
 //  FilterManager végzi – ez a fájl csak a megjelenést és a gyors választókat adja.
@@ -209,8 +209,20 @@ class FilterBar {
         const badge = document.querySelector("[data-fb-badge]");
         if (badge) { badge.hidden = !tobb; badge.textContent = tobb; }
 
+        // A csoport "Törlés" linkje csak akkor látszik, ha van benne beállított szűrő
+        const sec = (nev, aktiv) => { const el = document.querySelector(`.fbSec[data-sec="${nev}"]`); if (el) el.classList.toggle("aktiv", !!aktiv); };
+        sec("hely", helyek.length > 0 || f.maxTav || f.hely);
+        sec("ar", f.minAr !== null || f.maxAr !== null);
+        sec("meret", f.minNm !== null || f.maxNm !== null);
+        sec("szoba", f.minSzoba !== null || f.maxSzoba !== null);
+        sec("tobb", tobb > 0);
+
         FilterBar.renderPresets();
-        FilterBar.chips(f);
+        const db = FilterBar.chips(f);
+        const kesz = FilterBar.el("fbMobilKesz");
+        if (kesz) kesz.textContent = FilterBar.f("fbShowResults", "{n} találat mutatása", { n: Utils.num(n ?? (DataManager.szurtIngatlanok || []).length) });
+        const mb = FilterBar.el("fbMobilBadge");
+        if (mb) { mb.hidden = !db; mb.textContent = db; }
 
         if (FilterBar.nyitott) {
             const p = document.querySelector(`.fbPanel[data-panel="${FilterBar.nyitott}"]`);
@@ -223,7 +235,7 @@ class FilterBar {
 
         const box = FilterBar.el("fbChipList");
         const wrap = FilterBar.el("fbChips");
-        if (!box || !wrap) return;
+        if (!box || !wrap) return 0;
         const esc = Utils.escape;
         const lista = [];
         const add = (szoveg, torol) => lista.push({ szoveg, torol });
@@ -249,33 +261,27 @@ class FilterBar {
         box.innerHTML = lista.map((c, k) => `<button type="button" class="fbChip" data-k="${k}" aria-label="${esc(FilterBar.f("fbRemove", "{v} törlése", { v: c.szoveg }))}"><span>${esc(c.szoveg)}</span><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>`).join("");
         box.querySelectorAll(".fbChip").forEach(b => b.onclick = () => lista[Number(b.dataset.k)].torol());
         wrap.hidden = !lista.length;
+        return lista.length;
     }
 
     // ---------- indítás ----------
 
     static init() {
 
-        const sav = document.querySelector(".filterBar");
-        if (!sav) return;
+        if (!document.getElementById("fbSide")) return;
 
-        document.querySelectorAll(".fbBtn").forEach(b => b.addEventListener("click", () => FilterBar.nyit(b.dataset.fb)));
-        document.querySelectorAll("[data-fb-close]").forEach(b => b.addEventListener("click", () => FilterBar.zar()));
+        // Egy csoport szűrőinek törlése
         document.querySelectorAll("[data-fb-clear]").forEach(b => b.addEventListener("click", () => FilterBar.torol(b.dataset.fbClear)));
-        FilterBar.el("fbBackdrop").addEventListener("click", () => FilterBar.zar());
 
-        // Kattintás a sávon és a paneleken kívül: bezár
-        document.addEventListener("mousedown", e => {
-            if (!FilterBar.nyitott) return;
-            if (e.target.closest(".fbPanel, .fbBtn, .dropdown-menu, .citySearchList")) return;
-            FilterBar.zar();
-        });
-        document.addEventListener("keydown", e => {
-            if (e.key === "Escape" && FilterBar.nyitott && !(e.target.closest && e.target.closest(".citySearch.nyitva, .dropdown-menu.show"))) FilterBar.zar();
-        });
-        window.addEventListener("resize", () => {
-            if (!FilterBar.nyitott) return;
-            const p = document.querySelector(`.fbPanel[data-panel="${FilterBar.nyitott}"]`);
-            FilterBar.helyez(p, document.querySelector(`.fbBtn[data-fb="${FilterBar.nyitott}"]`));
+        // Kis képernyőn a kereső összecsukható
+        const tg = FilterBar.el("fbMobilToggle"), side = FilterBar.el("fbSide");
+        const allit = nyit => { side.classList.toggle("fbNyitva", nyit); tg.setAttribute("aria-expanded", String(nyit)); };
+        if (tg && side) tg.addEventListener("click", () => allit(!side.classList.contains("fbNyitva")));
+        const kesz = FilterBar.el("fbMobilKesz");
+        if (kesz && tg && side) kesz.addEventListener("click", () => {
+            allit(false);
+            const m = FilterBar.el("mainCol");
+            if (m) window.scrollTo({ top: m.getBoundingClientRect().top + window.scrollY - 80, behavior: "smooth" });
         });
 
         // A számmezők gépelés közben is szűrnek (kis késleltetéssel)
@@ -288,17 +294,8 @@ class FilterBar {
             });
         });
 
-        // Típusválasztás után a panel bezárul
-        const grid = FilterBar.el("searchTypeGrid");
-        if (grid) grid.addEventListener("click", e => { if (e.target.closest(".typeBtn")) setTimeout(() => FilterBar.zar(), 0); });
-
-        // Városváltás után is bezárul a hely panel (a lista frissül)
-        const cs = FilterBar.el("citySelect");
-        if (cs) cs.addEventListener("change", () => { /* nyitva marad: kerület / város választható tovább */ });
-
         if (typeof I18n !== "undefined" && I18n.onChange) I18n.onChange(() => FilterBar.update(DataManager.filter, (DataManager.szurtIngatlanok || []).length));
     }
-
 }
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => FilterBar.init());

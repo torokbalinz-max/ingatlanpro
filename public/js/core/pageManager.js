@@ -125,9 +125,7 @@ class PageManager {
         const info = PageManager.PAGES[page];
 
         document.getElementById("searchAside").style.display = info.search ? "" : "none";
-        // A kereső most felső sáv: a tartalom mindig teljes szélességű
-        document.getElementById("mainCol").className = "col-12";
-        if (!info.search && typeof FilterBar !== "undefined") FilterBar.zar();
+        document.getElementById("mainCol").className = info.search ? "col-xl-9 col-lg-8" : "col-12";
 
         document.querySelectorAll(".page").forEach(el => {
             el.style.display = el.id === "page-" + page ? "block" : "none";
