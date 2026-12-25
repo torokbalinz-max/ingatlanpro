@@ -59,12 +59,13 @@ class PageManager {
         });
 
         // Vendég (nincs bejelentkezve) új látogatása: mindig a Kezdőlappal indul – kivéve, ha
-        // egy konkrét hirdetés / iroda / jogi / súgó oldal linkjével jött (megosztott link)
+        // egy konkrét hirdetés / iroda / jogi / súgó oldal linkjével jött (megosztott link), vagy egy
+        // értesítő levélből (#fiok/keresesek, #igenyek/12): ott előbb belép, és utána oda jut
         try {
             const uj = !sessionStorage.getItem("ip_munkamenet");
             sessionStorage.setItem("ip_munkamenet", "1");
             const h = location.hash.replace("#", "");
-            const megosztott = /^(listing\/\d+|irodak\/\d+|jogi(\/|$)|sugo(\/|$)|csomagok|eladjuk|reset|uj-jelszo|iratok\/)/.test(h) || /[?&](token|reset)=/.test(location.search);
+            const megosztott = /^(listing\/\d+|irodak\/\d+|fiok(\/|$)|iroda(\/|$)|igenyek\/\d+|jogi(\/|$)|sugo(\/|$)|csomagok|eladjuk|reset|uj-jelszo|iratok\/)/.test(h) || /[?&](token|reset)=/.test(location.search);
             if (uj && !AuthManager.loggedIn() && h && h !== "home" && !megosztott) history.replaceState(null, "", "#home");
         } catch (e) { /* sessionStorage nélkül marad a régi viselkedés */ }
 
@@ -97,10 +98,14 @@ class PageManager {
         // Belépés nélkül: előbb a belépő ablak, utána megyünk tovább
         if (PageManager.LOGIN_KELL.includes(page) && !AuthManager.loggedIn()) {
             AuthManager.kell()
-                .then(() => PageManager.show(hash, opts))
+                .then(() => PageManager.show(hash))
                 .catch(() => { if (opts.fromHash) PageManager.show(PageManager.current || "home"); });
             if (opts.fromHash && PageManager.current && PageManager.current !== page) {
                 history.replaceState(null, "", "#" + PageManager.current);
+            } else if (opts.fromHash && !PageManager.current) {
+                // Egyenesen ide érkezett (pl. levélből): a belépő ablak mögött a kezdőlap látszik
+                history.replaceState(null, "", "#home");
+                PageManager.show("home", { fromHash: true });
             }
             return;
         }

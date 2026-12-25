@@ -29,6 +29,11 @@ class Viewings {
         return `${dt.toLocaleDateString(Utils.locale(), { weekday: "short", month: "short", day: "numeric" })} ${(h || "").slice(0, 5)}`;
     }
 
+    // Az elfogadott időpont már elmúlt: nincs mit lemondani, és új megtekintés kérhető
+    static mult(k) {
+        return !!(k && k.statusz === "elfogadva" && k.valasztott && new Date(k.valasztott).getTime() < Date.now() - 60 * 60 * 1000);
+    }
+
     static ymd(d) {
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     }
@@ -91,6 +96,7 @@ class Viewings {
         if (!a.kerheto && !a.keres) { el.remove(); return; }
 
         const k = a.keres && !["lemondva", "elutasitva"].includes(a.keres.statusz) ? a.keres : null;
+        const volt = Viewings.mult(k);
         let allapot = "";
         if (k && k.statusz === "uj") {
             allapot = `
@@ -109,7 +115,7 @@ class Viewings {
                     <button type="button" class="btn btn-sm btn-success" data-mkjav="1">${I18n.t("mkAcceptProposal")}</button>
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-mkjav="0">${I18n.t("mkDeclineProposal")}</button>
                 </div>`;
-        } else if (k && k.statusz === "elfogadva") {
+        } else if (k && k.statusz === "elfogadva" && !volt) {
             allapot = `
                 <div class="mkState ok">
                     <i class="fa-regular fa-calendar-check" aria-hidden="true"></i>
@@ -123,6 +129,7 @@ class Viewings {
 
         body.innerHTML = `
             ${kod}
+            ${volt ? `<div class="mkState"><i class="fa-regular fa-calendar-check" aria-hidden="true"></i><div>${I18n.f("mkStatePast", { ido: esc(Viewings.ido(k.valasztott)) })}</div></div>` : ""}
             ${allapot || `
                 <button type="button" class="btn btn-primary w-100 mt-2" id="mkKer"><i class="fa-regular fa-calendar-plus" aria-hidden="true"></i> ${I18n.t("mkRequest")}</button>
                 <p class="small text-body-secondary mt-2 mb-0" id="mkHint">${I18n.t(a.irodai ? "mkRequestHintAgency" : "mkRequestHintPrivate")}</p>`}
@@ -262,7 +269,8 @@ class Viewings {
         el.innerHTML = `<div class="text-center py-4"><span class="spinner-border text-primary" role="status"></span></div>`;
         Promise.all([Viewings.api("/api/megtekintes/sajat"), Viewings.api("/api/megtekintes/beerkezett")]).then(([sajat, be]) => {
             const cim = k => k.ingatlan_id ? `<a href="#listing/${k.ingatlan_id}">${esc(k.ingatlan_cim || "IP-" + k.ingatlan_id)}</a>`
-                : `<a href="${esc(k.kulso_link || "#")}" target="_blank" rel="noopener nofollow">${esc((k.kulso_adat && k.kulso_adat.cim) || k.kulso_link || "")}</a>`;
+                : k.kulso_link ? `<a href="${esc(k.kulso_link)}" target="_blank" rel="noopener nofollow">${esc((k.kulso_adat && k.kulso_adat.cim) || k.kulso_link)}</a>`
+                : Offers.toroltCim(k.kulso_adat);
             const sor = (k, bejovo) => `
                 <article class="crmReq st-${esc(k.statusz)}">
                     <div class="d-flex flex-wrap justify-content-between gap-2">
@@ -281,9 +289,9 @@ class Viewings {
                     ${k.valasz ? `<div class="small text-body-secondary mt-1"><b>${I18n.t("ofReply")}:</b> ${esc(k.valasz)}</div>` : ""}
                     <div class="d-flex flex-wrap gap-2 mt-2">
                         ${!bejovo && k.statusz === "javasolt" ? `<button type="button" class="btn btn-sm btn-success" data-mkjav="${k.id}" data-v="1">${I18n.t("mkAcceptProposal")}</button><button type="button" class="btn btn-sm btn-outline-secondary" data-mkjav="${k.id}" data-v="0">${I18n.t("mkDeclineProposal")}</button>` : ""}
-                        ${k.statusz === "elfogadva" ? `<a class="btn btn-sm btn-outline-primary" href="/api/megtekintes/${k.id}/ics" download><i class="fa-regular fa-calendar-plus" aria-hidden="true"></i> ${I18n.t("mkAddCal")}</a>` : ""}
+                        ${k.statusz === "elfogadva" && !Viewings.mult(k) ? `<a class="btn btn-sm btn-outline-primary" href="/api/megtekintes/${k.id}/ics" download><i class="fa-regular fa-calendar-plus" aria-hidden="true"></i> ${I18n.t("mkAddCal")}</a>` : ""}
                         ${!bejovo && k.ajanlat ? `<button type="button" class="btn btn-sm btn-primary" data-mkof="${k.id}"><i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i> ${I18n.t("ofMake")}</button>` : ""}
-                        ${!bejovo && ["uj", "javasolt", "elfogadva"].includes(k.statusz) ? `<button type="button" class="btn btn-sm btn-link text-danger" data-mklemond="${k.id}">${I18n.t("mkCancel")}</button>` : ""}
+                        ${!bejovo && ["uj", "javasolt", "elfogadva"].includes(k.statusz) && !Viewings.mult(k) ? `<button type="button" class="btn btn-sm btn-link text-danger" data-mklemond="${k.id}">${I18n.t("mkCancel")}</button>` : ""}
                         ${bejovo && ["uj", "javasolt"].includes(k.statusz) ? `<button type="button" class="btn btn-sm btn-outline-primary" data-mkjavasol="${k.id}">${I18n.t("mkPropose")}</button><button type="button" class="btn btn-sm btn-outline-secondary" data-mkelut="${k.id}">${I18n.t("ofReject")}</button>` : ""}
                     </div>
                 </article>`;

@@ -114,13 +114,15 @@ class AgencyPage {
 
         if (!AuthManager.loggedIn()) return;
 
-        const [elso, masodik] = String(param || "").split(":");
+        let [elso, masodik] = String(param || "").split(":");
+        // Azonosító nélkül is jó (#iroda/ugyfelek): az első iroda
+        if (elso && !Number(elso) && elso !== "uj") { masodik = masodik || elso; elso = ""; }
 
         if (elso === "uj" || (!AuthManager.irodak.length && !elso)) {
             return AgencyPage.letrehozas();
         }
 
-        const id = Number(elso) || (AuthManager.irodak[0] && AuthManager.irodak[0].id);
+        const id = Number(elso) || AuthManager.irodak[0].id;
 
         const kulcs = AgencyPage.REGI[masodik] || masodik;
         if (kulcs && AgencyPage.KULCSOK.includes(kulcs)) AgencyPage.tab = kulcs;
@@ -483,6 +485,8 @@ class AgencyPage {
                 </main>
             </div>`;
 
+        Utils.aktivLatszik(AgencyPage.box());
+
         const sw = document.getElementById("agSwitch");
         if (sw) sw.onchange = () => { location.hash = `#iroda/${sw.value}:${AgencyPage.tab}`; };
         const exit = AgencyPage.box().querySelector("[data-wsexit]");
@@ -513,10 +517,11 @@ class AgencyPage {
         // A számlálók a menüben (új kérések, üzenetek, ajánlatok)
         if (!zarolt) fetch(`/api/crm/${ir.id}/attekintes`).then(r => r.ok ? r.json() : null).then(a => {
             if (!a) return;
-            const jel = (sel, n) => { const b = AgencyPage.box().querySelector(sel); if (b) { b.textContent = n; b.hidden = !n; } };
-            jel(".wsNav .crmReqBadge", (a.uj_keres || 0) + (a.hivas_jelzes || 0));
-            jel(".wsNav .crmInboxBadge", a.beerkezett || 0);
-            jel(".wsNav .crmOfferBadge", a.uj_ajanlat || 0);
+            // a menüben és az oldal fülein is
+            const jel = (sel, n) => AgencyPage.box().querySelectorAll(sel).forEach(b => { b.textContent = n; b.hidden = !n; });
+            jel(".crmReqBadge", (a.uj_keres || 0) + (a.hivas_jelzes || 0));
+            jel(".crmInboxBadge", a.beerkezett || 0);
+            jel(".crmOfferBadge", a.uj_ajanlat || 0);
         }).catch(() => { });
 
         if (lap && !zarolt) return Crm.lap(body, { ter: ir.id, mit: lap.mit, id: lap.id });

@@ -48,6 +48,16 @@ class TableManager {
                 }
             },
 
+            ...(AuthManager.loggedIn() ? [{
+                colId: "megnezve",
+                headerName: I18n.t("vwCol"),
+                headerTooltip: I18n.t("vwFilterLabel"),
+                width: 112,
+                filter: false,
+                valueGetter: p => Viewed.ido.get(p.data.id) || null,
+                cellRenderer: p => p.value ? `<span class="vwCella" title="${Utils.escape(I18n.f("vwTitle", { d: Viewed.mikor(p.data.id) }))}"><i class="fa-solid fa-eye" aria-hidden="true"></i> ${Utils.escape(Viewed.mikor(p.data.id))}</span>` : ""
+            }] : []),
+
             {
                 colId: "foto",
                 headerName: "📷",

@@ -447,7 +447,7 @@ class LegalPage {
                 .then(r => r.ok ? r.json() : null)
                 .then(i => {
                     const a = document.getElementById("reportListing");
-                    if (a && i) a.innerText = `#${i.id} – ${i.cim || [i.varos, i.kerulet].filter(Boolean).join(", ")}`;
+                    if (a && i) a.innerText = `#${i.id} – ${i.cim || [i.varos && CityManager.displayName(i.varos), i.kerulet && CityManager.keruletLabel(i.kerulet, i.varos)].filter(Boolean).join(", ")}`;
                 })
                 .catch(() => { });
         }

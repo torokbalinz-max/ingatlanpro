@@ -18,6 +18,8 @@
 //   - ha eladták / törölték: "nem elérhető" lesz (eltűnik a
 //     nyilvános oldalról, az admin felületen jelenik meg)
 //   - hiányzó adatokat, képeket pótolja
+//   - hogy egy hirdetés él-e még, azt a saját oldala dönti el
+//     (services/elerhetoseg.js – az imobiliare.ro-é is)
 // ============================================================
 
 const db = require("../db/database");
@@ -30,6 +32,7 @@ const forrasHely = require("./forrasHely");
 const location = require("./location");
 const kozvetlen = require("./kozvetlen");
 const forrasSorrend = require("./forrasSorrend");
+const elerhetoseg = require("./elerhetoseg");
 const ebrenTart = require("../lib/ebrenTart");
 
 const jobs = new Map();
@@ -204,6 +207,13 @@ function kulsoAzon(d, regi) {
     [...k].forEach(x => { const m = /^olxid:(\d+)$/.exec(String(x)); if (m && !forrasHely.olxIdJo(m[1])) k.delete(x); });
     [d.kozvetitoLink, forrasHely.kozvetitoOldal(d.link) ? d.link : null, ...(d.forrasLista || []).map(f => f.kozvetito)].filter(Boolean)
         .forEach(l => linkKulcsok(l).forEach(x => k.add(x)));
+    // Az Imoradar24 adatlapja: ha a hirdetés oldala letiltja a szervert, ebből derül ki, él-e még
+    // (külön jelöléssel – az "imoradar24.ro/…" kulcs azt jelenti, hogy a hirdetés onnan jött)
+    const lap = String(d.reszletUrl || "").match(/imoradar24\.ro\/(oferta\/[a-z0-9-]+-\d{5,})/i);
+    if (lap) {
+        [...k].filter(x => /^im24:/.test(String(x))).forEach(x => k.delete(x));
+        k.add("im24:" + lap[1].toLowerCase());
+    }
     return [...k];
 }
 
@@ -228,13 +238,17 @@ async function egyHirdetes(url, alap, job, meglevo, kesz) {
 
     if (van) {
 
+        const r = await db.query("SELECT * FROM ingatlanok WHERE id = $1", [van.id]);
+        if (!r.rows[0]) return;
+
         if (d.elerheto === false) {
-            await nemElerhetoJelol(van.id, job, url);
+            // A hirdetés saját oldala dönt; ha az nem árulja el, a listának hiszünk
+            const e = await elerhetoseg.ellenoriz(r.rows[0], { job, hianyzik: true, csendes: true }).catch(() => ({ el: null }));
+            if (e.el === null) await nemElerhetoJelol(van.id, job, url, "forras_szerint");
             return;
         }
 
-        const r = await db.query("SELECT * FROM ingatlanok WHERE id = $1", [van.id]);
-        if (r.rows[0]) await frissitAdatbol(r.rows[0], d, job);
+        await frissitAdatbol(r.rows[0], d, job);
 
         return;
 
@@ -279,10 +293,10 @@ async function egyHirdetes(url, alap, job, meglevo, kesz) {
          tipus, ugylet, cim, leiras, telek_nm, statusz, forras_tipus, hely_pontossag,
          kulso_kepek, hianyzo, problemak, ellenorzott, forras_szoveg, forras_kerulet, evszam,
          tovabbi_linkek, telepules, telek_jelleg, hely_sugar, utolso_ellenorzes, auto_javitva, auto_javitva_v,
-         hely_forras, hely_eredeti, allapot_forras, varos_ok, varos_eredeti, kulso_azon, kozvetito, forras_nev, forras_kereso)
+         hely_forras, hely_eredeti, allapot_forras, varos_ok, varos_eredeti, kulso_azon, kozvetito, forras_nev, forras_kereso, utoljara_lattuk)
         VALUES ($1,$2,$3,$4,$5,$6,$7,false,$8,$9,$10,$11,$12,$13,$14,$15,$16,'aktiv','import',$17,
                 $18::jsonb,$19::jsonb,$20::jsonb,$21,$22,$23,$24,$25::jsonb,$26,$27,$28,NOW(),NOW(),$29,
-                $30,$31::jsonb,$32,$33,$34,$35::jsonb,$36,$37,$38)
+                $30,$31::jsonb,$32,$33,$34,$35::jsonb,$36,$37,$38,NOW())
         RETURNING id
     `, [
         d.link, adat.ar, adat.nm, adat.arnm, adat.szobak, adat.emelet, adat.allapot,
@@ -391,101 +405,146 @@ function tiltasUzenet(url, status) {
 const tiltasHiba = e => /HTTP (403|429)/.test(String(e && e.message));
 const oldalNev = url => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return "?"; } };
 
-// Egy teljesen végigolvasott találati listából hiányzó imobiliare-hirdetések:
-// ezeket eladták / levették → "nem elérhető" (az admin visszaállíthatja)
-//  Melyik hirdetésekről dönthet a lista:
-//   - imobiliare.ro-s és Imoradar24-re mutató hirdetések (ezeket a szerver közvetlenül nem tudja megnézni)
+// ---------- a teljes listából hiányzó hirdetések ----------
+
+// Egy lista kulcsa ("Sepsiszentgyorgy|lakas|elado")
+const listaKulcs = alap => `${alap.varos}|${alap.tipus}|${alap.ugylet}`;
+
+// Melyik hirdetéseinkről dönthet egy (Imoradar24-es) lista:
+//   - amelyiket legutóbb ebben a listában láttuk
+//   - amelyikről nem tudjuk, melyik listából jött: a város (és a környéke) ugyanilyen típusú hirdetései –
+//     az imobiliare.ro-sak és az Imoradar24-re mutatók
 //   - városra indított teljes ellenőrzésnél (opts.teljesVaros) az Imoradar24-ről átvett, de már
-//     az eredeti oldalra (OLX / Storia / Publi24...) mutató hirdetések is – kivéve, amelyiket ugyanebben
-//     a futásban a saját oldalán fent láttunk (job.kozvetlenOk)
-async function hianyzokJelol(latottKulcsok, alap, job, elemek, opts = {}) {
-
-    const elemDb = elemek.length;
-    if (!alap.varos || !alap.tipus || !alap.ugylet || !elemDb) return;
-
-    // A városból a "<város> és környéke" városba áthelyezett hirdetések is ennek
-    // a városnak a listájában vannak a forrásoldalon
-    const r = await db.query(`
-        SELECT id, link, tovabbi_linkek, kulso_azon, ar, nm FROM ingatlanok
-        WHERE statusz = 'aktiv' AND (varos = $1 OR varos_eredeti = $1)
-          AND COALESCE(tipus, 'lakas') = $2 AND COALESCE(ugylet, 'elado') = $3
+//     az eredeti oldalra (OLX / Storia / Publi24...) mutató hirdetések is
+//  varosbol: a városból jött-e. A "<város> és környéke" hirdetésénél, ha nem tudjuk, hogy ennek a városnak a
+//  listájából jött-e, a lista nem dönthet – csak a hirdetés saját oldala
+async function listaHirdetesei(alap, opts = {}, statuszok = ["aktiv"]) {
+    return (await db.query(`
+        SELECT id, link, tovabbi_linkek, kulso_azon, ar, nm, szobak, emelet, cim, leiras, statusz, levetel_ok, lista_hianyzik,
+               (varos = $1 OR varos_eredeti = $1 OR lista = $4) AS varosbol
+        FROM ingatlanok
+        WHERE statusz = ANY($5::text[])
+          AND (statusz <> 'nem_elerheto' OR updated_at > NOW() - INTERVAL '60 days')
+          AND (lista = $4 OR (lista IS NULL
+               AND (varos = $1 OR varos_eredeti = $1 OR varos IN (SELECT nev FROM varosok WHERE anyavaros = $1))
+               AND COALESCE(tipus, 'lakas') = $2 AND COALESCE(ugylet, 'elado') = $3))
           AND (link ILIKE '%imobiliare.ro/%oferta/%' OR link ~* 'imoradar24\\.ro/'
                ${opts.teljesVaros ? "OR (forras_tipus = 'import' AND kulso_azon::text ILIKE '%imoradar24.ro/%')" : ""})
-    `, [alap.varos, alap.tipus, alap.ugylet]);
+    `, [alap.varos, alap.tipus, alap.ugylet, listaKulcs(alap), statuszok])).rows;
+}
 
-    const ok = job.kozvetlenOk || new Set();
+const listabanVan = (i, latottKulcsok) =>
+    [i.link, ...(i.tovabbi_linkek || [])].some(l => linkKulcsok(l).some(k => latottKulcsok.has(k))) ||
+    (Array.isArray(i.kulso_azon) ? i.kulso_azon : []).some(k => latottKulcsok.has(k));
 
-    // Óvatosság: ha a listában van ugyanilyen árú és alapterületű hirdetés, nem vesszük
-    // levettnek (a közvetítő néha más formájú linket ad ugyanarra a hirdetésre)
+const osszesKulcs = elemek => { const k = new Set(); elemek.forEach(d => elemKulcsok(d).forEach(x => k.add(x))); return k; };
+
+// Biztosan ugyanaz az ingatlan-e (új azonosítóval adták fel újra)? Szigorú: inkább kerüljön le a régi
+// és jöjjön be újként, mint hogy egy másik lakás linkjét kapja meg
+function ugyanazIngatlan(i, d) {
+    const ar = Number(i.ar) || 0, nm = Number(i.nm) || 0;
+    if (!(ar > 0 && nm > 0 && d.ar > 0 && d.nm > 0)) return false;
+    if (Math.abs(d.nm - nm) > 0.5 || Math.abs(d.ar - ar) > ar * 0.05) return false;
+    if (Number(i.szobak) > 0 && Number(d.szobak) > 0 && Number(i.szobak) !== Number(d.szobak)) return false;
+    const em = e => e === null || e === undefined || String(e).trim() === "" ? null : String(e).split("/")[0].trim().toLowerCase();
+    if (em(i.emelet) !== null && em(d.emelet) !== null && em(i.emelet) !== em(d.emelet)) return false;
+    return forrasHely.cimHasonlo(i.cim, d.cim) >= 0.75 || forrasHely.cimHasonlo(i.leiras, d.leiras) >= 0.75;
+}
+
+// Újra feladott hirdetés: ugyanazt az ingatlant levették, és új azonosítóval feltették. A régi link a
+// forrásoldal keresőjére dob; a mi hirdetésünk (kedvencekkel, megjegyzésekkel) az új linket kapja meg.
+// Az új hirdetések felvétele ELŐTT fut, különben kétszer lenne bent.
+async function ujrafeladottak(l, meglevo, job, opts) {
+
+    if (!l.alap.varos || !l.alap.tipus || !l.alap.ugylet) return;
+
+    const szabad = l.elemek.filter(d => d.elerheto !== false && forrasHely.kozvetlenHirdetes(d.link) && !keresMeglevo(meglevo, elemKulcsok(d)));
+    if (!szabad.length) return;
+
+    const kulcsok = osszesKulcs(l.elemek);
+    const hianyzik = (await listaHirdetesei(l.alap, opts, ["aktiv", "nem_elerheto"])).filter(i => !listabanVan(i, kulcsok));
+
+    // Csak a kölcsönösen egyértelmű párok
+    const jeloltek = hianyzik.map(i => ({ i, d: szabad.filter(d => ugyanazIngatlan(i, d)) })).filter(x => x.d.length === 1);
+    for (const { i, d: [d] } of jeloltek) {
+        if (jeloltek.filter(x => x.d[0] === d).length > 1) continue;
+        const azon = new Set([...(Array.isArray(i.kulso_azon) ? i.kulso_azon : []), ...linkKulcsok(i.link), ...linkKulcsok(d.link)]);
+        const uj = forrasSorrend.oldal(d.link);
+        await db.query(`
+            UPDATE ingatlanok SET link = $2, kulso_azon = $3::jsonb, tovabbi_linkek = $4::jsonb, forras_nev = $5, levetel_ok = NULL, lista_hianyzik = NULL,
+                   kozvetito = NULL, forras_kereso = NULL, updated_at = NOW() WHERE id = $1`,
+            [i.id, d.link, JSON.stringify([...azon]), JSON.stringify((i.tovabbi_linkek || []).filter(x => forrasSorrend.oldal(x) !== uj)), forrasHely.forrasKulcs(null, d.link)]);
+        elemKulcsok(d).forEach(k => meglevo.set(k, { id: i.id, link: d.link }));
+        naplo(job, { url: i.link, eredmeny: "uj_link", id: i.id, uj: d.link });
+    }
+
+}
+
+// Egy hirdetésünk hiányzik a forrásoldal teljes listájából: levesszük-e?
+//  1. A hirdetés saját oldala (vagy az Imoradar24 adatlapja) dönt, ha meg tudjuk nézni.
+//  2. Ha nem (a forrásoldal letiltja a szervert), a listának hiszünk. Ha a lista "gyenge" bizonyíték –
+//     egyszerre sok hiányzik belőle, vagy van benne ugyanilyen árú és méretű hirdetés –, csak akkor,
+//     ha legalább 20 óra különbséggel kétszer is hiányzott, így egyetlen hibás lista miatt semmi nem
+//     tűnik el. (Korábban ezek örökre fent maradtak: "nem derült ki, marad".)
+//  -> "le" | "fent" | "var"
+async function hianyzoDont(i, job, { gyenge, listaDonthet = true } = {}) {
+
+    const e = await elerhetoseg.ellenoriz(i, { job, hianyzik: true, csendes: true }).catch(() => ({ el: null }));
+    if (e.el === false) return "le";
+    if (e.el === true) { if (job.kozvetlenOk) job.kozvetlenOk.add(i.id); return "fent"; }
+    if (!listaDonthet) return "var";
+
+    if (gyenge) {
+        const r = await db.query(`
+            UPDATE ingatlanok SET lista_hianyzik = COALESCE(lista_hianyzik, NOW()), utolso_ellenorzes = NOW() WHERE id = $1
+            RETURNING (lista_hianyzik < NOW() - INTERVAL '20 hours') AS ketszer`, [i.id]);
+        if (!r.rows[0] || !r.rows[0].ketszer) return "var";
+    }
+
+    await nemElerhetoJelol(i.id, job, i.link, "nincs_a_listaban");
+    return "le";
+
+}
+
+// Több hiányzó hirdetés egymás után, összegzéssel a naplóban
+async function hianyzokDontes(hianyzik, job, { osszes, honnan, gyenge, listaDonthet }) {
+    if (!hianyzik.length) return;
+    const v = { le: 0, fent: 0, var: 0 };
+    job.osszes += hianyzik.length;
+    for (const i of hianyzik) {
+        megall(job);
+        v[await hianyzoDont(i, job, { gyenge: gyenge(i), listaDonthet: listaDonthet ? listaDonthet(i) : true })]++;
+        job.kesz++;
+    }
+    naplo(job, {
+        eredmeny: "egyenkent_kesz",
+        uzenet: `${honnan ? honnan + ": " : ""}${hianyzik.length} hirdetés hiányzik a listából (${osszes}-ból) – ${v.le} levéve, ${v.fent} a saját oldalán még fent van, ${v.var} még nem biztos (ha holnap is hiányzik, lekerül).`
+    });
+}
+
+// Egy teljesen végigolvasott (Imoradar24-es) találati lista után: amit láttunk, azt feljegyezzük,
+// a hiányzókról egyenként döntünk → "nem elérhető" (az admin visszaállíthatja)
+async function hianyzokJelol(l, meglevo, job, opts = {}) {
+
+    const { alap, elemek } = l;
+    if (!alap.varos || !alap.tipus || !alap.ugylet) return;
+
+    const latott = [...new Set(elemek.map(d => keresMeglevo(meglevo, elemKulcsok(d))).filter(Boolean).map(v => v.id))];
+    if (latott.length) await db.query("UPDATE ingatlanok SET utoljara_lattuk = NOW(), lista = $2, lista_hianyzik = NULL WHERE id = ANY($1::int[]) AND statusz = 'aktiv'", [latott, listaKulcs(alap)]);
+
+    const kulcsok = osszesKulcs(elemek);
+    const ok = job.kozvetlenOk || new Set();      // ebben a futásban a saját oldalán fent láttuk
+    const mind = await listaHirdetesei(alap, opts);
+    const hianyzik = mind.filter(i => !ok.has(i.id) && !latott.includes(i.id) && !listabanVan(i, kulcsok));
+
+    // Van a listában ugyanilyen árú és alapterületű hirdetés (a közvetítő néha más formájú linket ad)
     const hasonlo = i => Number(i.ar) > 0 && Number(i.nm) > 0 && elemek.some(d =>
         d.ar > 0 && Math.abs(d.ar - Number(i.ar)) <= Number(i.ar) * 0.005 && d.nm > 0 && Math.abs(d.nm - Number(i.nm)) <= 1);
+    // Egyszerre sok tűnne el (vagy a lista kicsi): lehet, hogy a lista hibás
+    const sok = hianyzik.length > Math.max(10, mind.length * 0.35) || elemek.length < 10;
 
-    const hianyzik = r.rows.filter(i =>
-        !ok.has(i.id) &&
-        !hasonlo(i) &&
-        ![i.link, ...(i.tovabbi_linkek || [])].some(l => linkKulcsok(l).some(k => latottKulcsok.has(k))) &&
-        !(Array.isArray(i.kulso_azon) ? i.kulso_azon : []).some(k => latottKulcsok.has(k))
-    );
+    await hianyzokDontes(hianyzik, job, { osszes: mind.length, gyenge: i => sok || hasonlo(i), listaDonthet: i => i.varosbol });
 
-    if (!hianyzik.length) return;
-
-    // Biztonsági fék: ha egyszerre sok tűnne el (vagy a lista kicsi), lehet, hogy a lista
-    // hibás (pl. a forrásoldal félúton letiltott, más szűrésű lista) – ilyenkor egyenként
-    // megnézzük a hirdetés saját oldalát (az Imoradar24 adatlapját / az OLX, Storia oldalát),
-    // és csak azt vesszük le, amelyikről ott is kiderül, hogy már nincs fent.
-    // (Korábban ilyenkor egyiket sem jelölte – így a felgyűlt levett hirdetések sosem tűntek el.)
-    if (hianyzik.length > Math.max(10, r.rows.length * 0.35) || elemDb < 10) {
-        naplo(job, { eredmeny: "egyenkent", uzenet: `${hianyzik.length} hirdetés hiányzik a listából (${r.rows.length}-ból) – egyenként ellenőrzöm őket.` });
-        await egyenkentJelol(hianyzik, job);
-        return;
-    }
-
-    for (const i of hianyzik) {
-        await nemElerhetoJelol(i.id, job, i.link, "nincs_a_listaban");
-    }
-
-}
-
-// Az Imoradar24 adatlapja egy hirdetéshez (a link maga, vagy a mentett közvetítő-azonosítók közül)
-function imoradarAdatlap(i) {
-    if (/imoradar24\.ro\/oferta\//i.test(i.link || "")) return i.link;
-    const k = (Array.isArray(i.kulso_azon) ? i.kulso_azon : []).find(x => /^imoradar24\.ro\/oferta\//i.test(String(x)));
-    return k ? "https://www." + k : null;
-}
-
-// Fent van-e még a hirdetés: true | false | null (nem derült ki – pl. letiltás)
-//  1. a saját oldala (OLX / Storia – az imobiliare.ro a szervert letiltja)
-//  2. az Imoradar24 adatlapja (a levett hirdetés oldala 404 / átirányít / "noindex")
-async function megerosit(i) {
-    const linkek = [i.link, ...(i.tovabbi_linkek || [])].filter(l => /(olx|storia)\.ro\//i.test(String(l || "")));
-    for (const l of linkek) {
-        const v = await kozvetlen.fentVan(l);
-        if (v === true) return true;
-        if (v === false && l === i.link) return false;
-        await sleep(KESLELTETES);
-    }
-    const adatlap = imoradarAdatlap(i);
-    if (adatlap) {
-        try {
-            const d = await scrape(adatlap);
-            return d.elerheto !== false;
-        } catch (e) {
-            return null;
-        }
-    }
-    return null;
-}
-
-async function egyenkentJelol(lista, job) {
-    let le = 0, fent = 0, nemtud = 0;
-    for (const i of lista) {
-        const v = await megerosit(i).catch(() => null);
-        if (v === false) { await nemElerhetoJelol(i.id, job, i.link, "forras_szerint"); le++; }
-        else if (v === true) { fent++; if (job.kozvetlenOk) job.kozvetlenOk.add(i.id); }
-        else nemtud++;
-        await sleep(KESLELTETES);
-    }
-    naplo(job, { eredmeny: "egyenkent_kesz", uzenet: `Egyenkénti ellenőrzés: ${le} levéve, ${fent} még fent van, ${nemtud} nem derült ki (marad).` });
 }
 
 // A lista típusa / ügylete a linkből, ha nincs megadva
@@ -518,11 +577,16 @@ async function futtat(job, urls, alap, opts = {}) {
             l.elemek.forEach(d => feladatok.push({ url: d.link, alap: la, kesz: d }));
             l.linkek.forEach(x => feladatok.push({ url: x, alap: la }));
 
-            if (l.teljes && l.elemek.length) listak.push({ alap: la, elemek: l.elemek });
+            if (l.teljes && l.elemek.length) { listak.push({ alap: la, elemek: l.elemek }); job.vanLista = true; }
+            // Üres lista: ebből a típusból itt most egy sincs fent. Csak akkor hiszünk neki, ha ebben a
+            // futásban más lista nem volt üres (különben a forrásoldal hibája is lehet)
+            else if (l.teljes && !l.linkek.length && l.elso && l.elso.status === 200) (job.uresListak = job.uresListak || []).push({ alap: la, elemek: [] });
             job.listaInfo = job.listaInfo || {};
             job.listaInfo[u] = { ...(l.elso || {}), osszes: l.elemek.length + l.linkek.length, teljes: l.teljes };
 
         }
+
+        for (const l of listak) await ujrafeladottak(l, meglevo, job, opts);
 
         const lattam = new Set();
         let egyedi = feladatok.filter(f => {
@@ -561,11 +625,9 @@ async function futtat(job, urls, alap, opts = {}) {
 
         }
 
-        for (const l of listak) {
+        for (const l of [...listak, ...(job.vanLista && job.uresListak ? job.uresListak.splice(0) : [])]) {
             megall(job);
-            const kulcsok = new Set();
-            l.elemek.forEach(d => elemKulcsok(d).forEach(k => kulcsok.add(k)));
-            await hianyzokJelol(kulcsok, l.alap, job, l.elemek, opts);
+            await hianyzokJelol(l, meglevo, job, opts);
         }
 
         if (!opts.utoMunkaNelkul) await utoMunka(job);
@@ -717,7 +779,7 @@ async function kozvetlenHianyzok(forras, varos, c, elemek, job) {
 
     const host = `${forras}.ro/`;
     const r = await db.query(`
-        SELECT id, link, tovabbi_linkek, kulso_azon FROM ingatlanok
+        SELECT id, link, tovabbi_linkek, kulso_azon, statusz, levetel_ok, lista_hianyzik FROM ingatlanok
         WHERE statusz = 'aktiv' AND forras_tipus = 'import'
           AND (varos = $1 OR varos_eredeti = $1 OR varos IN (SELECT nev FROM varosok WHERE anyavaros = $1))
           AND COALESCE(tipus, 'lakas') = $2 AND COALESCE(ugylet, 'elado') = $3
@@ -735,15 +797,8 @@ async function kozvetlenHianyzok(forras, varos, c, elemek, job) {
         !linkKulcsok(i.link).some(k => latott.has(k)) &&
         !(Array.isArray(i.kulso_azon) ? i.kulso_azon : []).some(k => latott.has(k)));
 
-    if (!hianyzik.length) return;
-
-    if (hianyzik.length > Math.max(10, r.rows.length * 0.35)) {
-        naplo(job, { eredmeny: "egyenkent", uzenet: `${forras} – ${c.tipus} / ${c.ugylet}: ${hianyzik.length} hirdetés hiányzik a listából (${r.rows.length}-ból) – egyenként ellenőrzöm őket.` });
-        await egyenkentJelol(hianyzik, job);
-        return;
-    }
-
-    for (const i of hianyzik) await nemElerhetoJelol(i.id, job, i.link, "nincs_a_listaban");
+    const sok = hianyzik.length > Math.max(10, r.rows.length * 0.35);
+    await hianyzokDontes(hianyzik, job, { osszes: r.rows.length, honnan: `${forras} – ${c.tipus} / ${c.ugylet}`, gyenge: () => sok });
 
 }
 
@@ -767,46 +822,63 @@ function kozvetlenIndit(varosok, opts = {}) {
 
 // ---------- meglévő hirdetések figyelése ----------
 
+//  ok: miért (services/elerhetoseg.js EROS_OK, vagy "nincs_a_listaban", "forras_szerint"…)
+//  -> "levett" | "masik" (egy másik oldalon lévő linkje lett a fő link) | "mellek" (csak egy mellék-link halt meg) | null
 async function nemElerhetoJelol(id, job, url, ok) {
 
     // Ha a hirdetés más oldalon is fent van (a további linkek között ott egy másik oldal
     // hirdetése), nem vesszük le: a levett link helyett a következő oldal lesz a fő link
-    // (a forrás-sorrend szerint), és a következő ellenőrzés elsőként azt nézi meg
-    const r = await db.query("SELECT id, link, tovabbi_linkek, kulso_azon FROM ingatlanok WHERE id = $1", [id]).catch(() => ({ rows: [] }));
+    // (a forrás-sorrend szerint) – előbb megnézzük, hogy az még él-e
+    const r = await db.query("SELECT id, link, tovabbi_linkek, kulso_azon, statusz FROM ingatlanok WHERE id = $1", [id]).catch(() => ({ rows: [] }));
     const i = r.rows[0];
-    if (i) {
-        const halott = normLink(url || i.link);
-        const tovabbi = (Array.isArray(i.tovabbi_linkek) ? i.tovabbi_linkek : []).filter(Boolean);
-        const masik = tovabbi.filter(l => normLink(l) !== halott && forrasHely.kozvetlenHirdetes(l));
-        if (halott && halott !== normLink(i.link) && tovabbi.some(l => normLink(l) === halott)) {
-            // csak egy mellék-link halt meg: kivesszük, a hirdetés marad
-            await db.query("UPDATE ingatlanok SET tovabbi_linkek = $2::jsonb, updated_at = NOW() WHERE id = $1",
-                [id, JSON.stringify(tovabbi.filter(l => normLink(l) !== halott))]);
-            naplo(job, { url, eredmeny: "mellek_link_ki", id });
-            return;
-        }
-        if (masik.length) {
-            const { sorrend } = await forrasSorrend.olvas();
+    // Az archivált, letiltott (bejelentés miatt eltávolított) hirdetés állapotához nem nyúlunk
+    if (!i || !["aktiv", "fuggo"].includes(i.statusz)) return null;
+
+    const halott = new Set([normLink(url || i.link)]);
+    const tovabbi = (Array.isArray(i.tovabbi_linkek) ? i.tovabbi_linkek : []).filter(Boolean);
+
+    if (!halott.has(normLink(i.link)) && tovabbi.some(l => halott.has(normLink(l)))) {
+        // csak egy mellék-link halt meg: kivesszük, a hirdetés marad
+        await db.query("UPDATE ingatlanok SET tovabbi_linkek = $2::jsonb, updated_at = NOW() WHERE id = $1",
+            [id, JSON.stringify(tovabbi.filter(l => !halott.has(normLink(l))))]);
+        naplo(job, { url, eredmeny: "mellek_link_ki", id });
+        return "mellek";
+    }
+
+    halott.add(normLink(i.link));
+    let masik = tovabbi.filter(l => !halott.has(normLink(l)) && forrasHely.kozvetlenHirdetes(l));
+    if (masik.length) {
+        const { sorrend } = await forrasSorrend.olvas();
+        while (masik.length) {
             const uj = forrasSorrend.legjobb(masik, sorrend);
+            const e = await elerhetoseg.linkAllapot(uj).catch(() => ({ el: null }));
+            if (e.el === false) {
+                halott.add(normLink(uj));
+                masik = masik.filter(l => normLink(l) !== normLink(uj));
+                continue;
+            }
             const azon = new Set(Array.isArray(i.kulso_azon) ? i.kulso_azon : []);
             linkKulcsok(i.link).forEach(k => azon.add(k));
             await db.query(
-                `UPDATE ingatlanok SET link = $2, tovabbi_linkek = $3::jsonb, kulso_azon = $4::jsonb, forras_nev = $5,
-                        kozvetito = NULL, forras_kereso = NULL, utolso_ellenorzes = NULL, updated_at = NOW() WHERE id = $1`,
-                [id, uj, JSON.stringify(tovabbi.filter(l => normLink(l) !== normLink(uj) && normLink(l) !== halott)), JSON.stringify([...azon]), forrasHely.forrasKulcs(null, uj)]);
+                `UPDATE ingatlanok SET link = $2, tovabbi_linkek = $3::jsonb, kulso_azon = $4::jsonb, forras_nev = $5, kozvetito = NULL, forras_kereso = NULL,
+                        lista_hianyzik = NULL, utolso_ellenorzes = ${e.el ? "NOW()" : "NULL"}, oldal_ellenorzes = ${e.el ? "NOW()" : "NULL"}${e.el ? ", utoljara_lattuk = NOW()" : ""}, updated_at = NOW()
+                 WHERE id = $1`,
+                [id, uj, JSON.stringify(tovabbi.filter(l => normLink(l) !== normLink(uj) && !halott.has(normLink(l)))), JSON.stringify([...azon]), forrasHely.forrasKulcs(null, uj)]);
             job.frissitett++;
             naplo(job, { url, eredmeny: "masik_forras", id, uj });
-            return;
+            return "masik";
         }
     }
 
-    await db.query(
-        "UPDATE ingatlanok SET statusz = 'nem_elerheto', utolso_ellenorzes = NOW(), updated_at = NOW() WHERE id = $1 AND statusz <> 'nem_elerheto'",
-        [id]
-    );
+    await db.query(`
+        UPDATE ingatlanok SET statusz = 'nem_elerheto', levetel_ok = $2, lista_hianyzik = NULL, utolso_ellenorzes = NOW(), updated_at = NOW()
+               ${elerhetoseg.EROS_OK.includes(ok) ? ", oldal_ellenorzes = NOW()" : ""}
+        WHERE id = $1`, [id, ok || "forras_szerint"]);
+    await db.query("DELETE FROM elerhetoseg_jelzesek WHERE ingatlan_id = $1", [id]);
 
     job.nemElerheto++;
     naplo(job, { url, eredmeny: "nem_elerheto", id, ok: ok || null });
+    return "levett";
 
 }
 
@@ -831,10 +903,10 @@ async function frissitForrasbol(i, job) {
         if (tiltasHiba(e) && /olx\.ro/i.test(i.link)) {
             const id = (Array.isArray(i.kulso_azon) ? i.kulso_azon : []).map(k => (/^olxid:(\d+)$/.exec(String(k)) || [])[1]).find(forrasHely.olxIdJo);
             const a = id ? await forrasHely.olxAllapot(id) : null;
-            if (a && a.aktiv === false) { await nemElerhetoJelol(i.id, job, i.link, "forras_szerint"); return; }
+            if (a && a.aktiv === false) { await nemElerhetoJelol(i.id, job, i.link, "oldal_szerint"); return; }
             if (a && a.aktiv) {
                 if (job.kozvetlenOk) job.kozvetlenOk.add(i.id);
-                await frissitAdatbol(i, { ...a.adat, link: i.link, elerheto: true, forrasok: {} }, job);
+                await frissitAdatbol(i, { ...a.adat, link: i.link, elerheto: true, forrasok: {} }, job, { sajatOldal: true });
                 return;
             }
         }
@@ -844,14 +916,16 @@ async function frissitForrasbol(i, job) {
     // A saját oldalán fent van: a közvetítő listájából hiányzása ezt nem írja felül
     if (d.elerheto !== false && job.kozvetlenOk) job.kozvetlenOk.add(i.id);
 
-    await frissitAdatbol(i, d, job);
+    await frissitAdatbol(i, d, job, { sajatOldal: true });
 
 }
 
-async function frissitAdatbol(i, d, job) {
+//  opts.sajatOldal: az adat a hirdetés saját oldaláról jött (nem egy listából)
+async function frissitAdatbol(i, d, job, opts = {}) {
 
     if (d.elerheto === false) {
-        await nemElerhetoJelol(i.id, job, i.link);
+        if (i.statusz === "nem_elerheto") await db.query("UPDATE ingatlanok SET utolso_ellenorzes = NOW() WHERE id = $1", [i.id]);
+        else await nemElerhetoJelol(i.id, job, i.link, opts.sajatOldal ? "oldal_szerint" : "forras_szerint");
         return;
     }
 
@@ -913,10 +987,44 @@ async function frissitAdatbol(i, d, job) {
         if (ures(i.leiras) && d.leiras) potol.leiras = d.leiras;
     }
 
+    // Az imobiliare.ro-s hirdetés az Imoradar24 listájában (ugyanaz a cég) már más azonosítóval, vagy csak más
+    // oldalakkal szerepel: a mi linkünk nagy valószínűséggel halott, a látogatót az imobiliare keresőjére / térképére
+    // dobná. Megnézzük, és ha nem él, a mostani hirdetés linkjét kapja meg.
+    const halottak = new Set();
+    if (!opts.sajatOldal && !d.kozvetlenForras && forrasSorrend.oldal(i.link) === "imobiliare" && Array.isArray(d.forrasLista) && d.forrasLista.length) {
+        const sajat = linkKulcsok(i.link);
+        const imo = d.forrasLista.filter(f => f.forras === "imobiliare");
+        const benne = imo.some(f => !f.url || linkKulcsok(f.url).some(k => sajat.includes(k)));
+        if (!benne && (await elerhetoseg.linkAllapot(i.link).catch(() => ({ el: null }))).el !== true) {
+            halottak.add(normLink(i.link));
+            let uj = (imo.find(f => f.url) || {}).url || null;
+            // már csak más oldalon van fent: amelyik mellék-link még él
+            for (const l of uj ? [] : (i.tovabbi_linkek || []).filter(forrasHely.kozvetlenHirdetes)) {
+                if ((await elerhetoseg.linkAllapot(l).catch(() => ({ el: null }))).el === false) { halottak.add(normLink(l)); continue; }
+                uj = l;
+                break;
+            }
+            if (!uj) {
+                // nincs közvetlen linkünk: az Imoradar24 adatlapja (mint az új hirdetéseknél)
+                await forrasHely.gazdagit(d, await forrasHelyAdat(i.varos)).catch(() => null);
+                uj = forrasHely.kozvetitoLink(d.link) ? d.reszletUrl : d.link;
+                if (uj) { potol.kozvetito = "imoradar24"; potol.forras_kereso = d.forrasKereso || null; }
+            } else {
+                potol.kozvetito = null;
+                potol.forras_kereso = null;
+            }
+            if (uj && normLink(uj) !== normLink(i.link)) {
+                potol.link = uj;
+                potol.forras_nev = forrasHely.forrasKulcs(null, uj) || d.forrasKulcs || i.forras_nev;
+                valtozas.push("link");
+            } else halottak.clear();
+        }
+    }
+
     // Még mindig a közvetítőre (Imoradar24) mutat, de a további linkek között ott az eredeti
     // hirdetés: az lesz a fő link (a látogató egyből a hirdetésre megy)
     if (forrasHely.kozvetitoOldal(potol.link || i.link)) {
-        const jelolt = [...(d.tovabbi_linkek || []), ...(i.tovabbi_linkek || [])].find(forrasHely.kozvetlenHirdetes);
+        const jelolt = [...(d.tovabbi_linkek || []), ...(i.tovabbi_linkek || [])].find(l => forrasHely.kozvetlenHirdetes(l) && !halottak.has(normLink(l)));
         if (jelolt) {
             potol.link = jelolt;
             potol.kozvetito = null;
@@ -927,17 +1035,41 @@ async function frissitAdatbol(i, d, job) {
         }
     }
 
+    // Korábban levettük, de most megint látszik: visszakerül – ha új linket kapott, a saját oldalán láttuk, vagy
+    // csak egy lista miatt került le. Ha a saját oldala szerint vették le, a lista (ami késhet) nem elég:
+    // előbb megnézzük az oldalát. Amit az admin vett le, az csak új hirdetéssel kerül vissza.
+    let ujraFent = false;
+    if (i.statusz === "nem_elerheto") {
+        const ujLink = !!potol.link && normLink(potol.link) !== normLink(i.link);
+        const eros = elerhetoseg.EROS_OK.includes(i.levetel_ok);
+        if (ujLink) ujraFent = true;
+        else if (i.levetel_ok === "admin") ujraFent = false;
+        else if (!eros || opts.sajatOldal || (d.kozvetlenForras && normLink(d.link) === normLink(i.link))) ujraFent = true;
+        else if (d.kozvetlenForras && forrasHely.kozvetlenHirdetes(d.link)) {
+            // egy másik oldal saját listájában él: az lesz a fő link
+            halottak.add(normLink(i.link));
+            potol.link = d.link;
+            potol.forras_nev = d.kozvetlenForras;
+            potol.kozvetito = null;
+            potol.forras_kereso = null;
+            valtozas.push("link");
+            ujraFent = true;
+        } else ujraFent = (await elerhetoseg.linkAllapot(i.link).catch(() => ({ el: null }))).el === true;
+        if (ujraFent) { potol.statusz = "aktiv"; potol.levetel_ok = null; }
+    }
+
     const aktLink = potol.link || i.link;
     const tovabbi = [...new Set([...(i.tovabbi_linkek || []), ...(d.tovabbi_linkek || []), d.link]
-        .filter(l => l && !forrasHely.kozvetitoOldal(l) && normLink(l) !== normLink(aktLink)))];
+        .filter(l => l && !forrasHely.kozvetitoOldal(l) && normLink(l) !== normLink(aktLink) && !halottak.has(normLink(l))))];
     const regiTovabbi = i.tovabbi_linkek || [];
     if (tovabbi.length !== regiTovabbi.length || tovabbi.some((l, n) => l !== regiTovabbi[n])) potol.tovabbi_linkek = JSON.stringify(tovabbi);
 
     // A közvetítő azonosítói (a következő beolvasás így is felismeri)
     {
-        const azon = kulsoAzon(d, i.kulso_azon);
-        if (potol.link && forrasHely.kozvetitoOldal(i.link)) linkKulcsok(i.link).forEach(k => { if (!azon.includes(k)) azon.push(k); });
-        if (azon.length !== (i.kulso_azon || []).length) potol.kulso_azon = JSON.stringify(azon);
+        const regi = Array.isArray(i.kulso_azon) ? i.kulso_azon : [];
+        const azon = kulsoAzon(d, regi);
+        if (potol.link) linkKulcsok(i.link).forEach(k => { if (!azon.includes(k)) azon.push(k); });
+        if (azon.length !== regi.length || azon.some(k => !regi.includes(k))) potol.kulso_azon = JSON.stringify(azon);
     }
 
     // A forrásoldal pontos helye – ha pontosabb, mint a mostani (az ember által
@@ -974,8 +1106,12 @@ async function frissitAdatbol(i, d, job) {
     potol.problemak = JSON.stringify(q.problemak);
     potol.ellenorzott = q.ellenorzott;
 
-    // Ha korábban nem volt elérhető, de most újra fent van
-    if (i.statusz === "nem_elerheto") potol.statusz = "aktiv";
+    // A saját oldalán (vagy a saját oldalának teljes listájában) láttuk
+    if ((opts.sajatOldal || d.kozvetlenForras) && (i.statusz !== "nem_elerheto" || ujraFent)) {
+        potol.utoljara_lattuk = new Date();
+        potol.lista_hianyzik = null;
+        if (opts.sajatOldal) potol.oldal_ellenorzes = new Date();
+    }
 
     if (uj.ar > 0 && uj.nm > 0) potol.arnm = uj.ar / uj.nm;
 
@@ -991,8 +1127,8 @@ async function frissitAdatbol(i, d, job) {
     );
 
     if (i.statusz === "nem_elerheto") {
-        job.frissitett++;
-        naplo(job, { url: i.link, eredmeny: "ujra_elerheto", id: i.id });
+        if (ujraFent) job.frissitett++; else job.kihagyott++;
+        naplo(job, { url: i.link, eredmeny: ujraFent ? "ujra_elerheto" : "tovabbra_sincs", id: i.id });
     } else if (valtozas.includes("ar")) {
         job.frissitett++;
         naplo(job, { url: i.link, eredmeny: "ar_frissitve", id: i.id, regi: i.ar, uj: d.ar });
@@ -1080,7 +1216,10 @@ async function figyelesFuttat(job, opts) {
 
     try {
 
-        const felt = ["link IS NOT NULL", "link <> ''", "statusz IN ('aktiv', 'nem_elerheto', 'fuggo')"];
+        // Ami több mint két hónapja lekerült, azt egyenként már nem nyitjuk meg (ha egy listában
+        // újra feltűnik, onnan úgyis visszakerül)
+        const felt = ["link IS NOT NULL", "link <> ''", opts.ids && opts.ids.length ? "statusz IN ('aktiv', 'nem_elerheto', 'fuggo')"
+            : "(statusz IN ('aktiv', 'fuggo') OR (statusz = 'nem_elerheto' AND updated_at > NOW() - INTERVAL '60 days'))"];
         const params = [];
 
         if (opts.ids && opts.ids.length) {
@@ -1095,6 +1234,9 @@ async function figyelesFuttat(job, opts) {
             job.varosok = opts.varosok;
         }
 
+        // Mindenre indítva: a kikapcsolt városok kimaradnak (Admin → Nem elérhető)
+        if (!teljesVaros && !(opts.ids && opts.ids.length)) felt.push(`COALESCE(varos, '') NOT IN (${elerhetoseg.KI_VAROSOK})`);
+
         // Csak egy forrásoldal hirdetései (pl. --forras imobiliare a gépről indítva)
         if (opts.forras) {
             params.push(String(opts.forras).replace(/[^a-z0-9.-]/gi, ""));
@@ -1107,10 +1249,16 @@ async function figyelesFuttat(job, opts) {
         // eredeti hirdetés -> az lesz a fő link (így ebben a futásban már azt nézzük meg)
         if (teljesVaros) await forrasHely.ismertLinkElore(opts.varosok).catch(e => console.error("Ismert link előre:", e.message));
 
+        // A legrégebben ellenőrzöttek, forrásoldalanként külön sorban: egy oldal, amelyik letiltja a
+        // szervert, ne foglalja el nap mint nap az összes helyet. A már levettekből csak minden negyedik.
         const r = await db.query(`
-            SELECT * FROM ingatlanok
-            WHERE ${felt.join(" AND ")}
-            ORDER BY utolso_ellenorzes NULLS FIRST, id
+            SELECT * FROM (
+                SELECT *, ROW_NUMBER() OVER (PARTITION BY substring(lower(link) from '([a-z0-9]+)\\.ro/'), (statusz = 'nem_elerheto')
+                                             ORDER BY utolso_ellenorzes NULLS FIRST, id) * (CASE WHEN statusz = 'nem_elerheto' THEN 4 ELSE 1 END) AS sor_
+                FROM ingatlanok
+                WHERE ${felt.join(" AND ")}
+            ) x
+            ORDER BY sor_, id
             LIMIT $${params.length}
         `, params);
 
@@ -1128,7 +1276,8 @@ async function figyelesFuttat(job, opts) {
             const anyak = new Set();
             for (const v of opts.varosok) anyak.add((await kornyek.anyaVarosa(v).catch(() => null)) || v);
             for (const v of anyak) {
-                await kozvetlenFuttat(job, v, { csakMeglevo: true }).catch(e => naplo(job, { eredmeny: "hiba", uzenet: "Közvetlen: " + e.message }));
+                megall(job);
+                await kozvetlenFuttat(job, v, { csakMeglevo: true }).catch(e => { if (e.leallitva) throw e; naplo(job, { eredmeny: "hiba", uzenet: "Közvetlen: " + e.message }); });
             }
             lista = lista.filter(i => !job.kozvetlenOk.has(i.id));
             // a már levett (közben "nem elérhető"-re jelölt) hirdetésekkel sincs dolgunk
@@ -1166,6 +1315,7 @@ async function figyelesFuttat(job, opts) {
 
         for (const i of kozvetlen) {
 
+            megall(job);
             const oldal = oldalNev(i.link);
 
             if (letiltott.has(oldal)) {
@@ -1225,6 +1375,19 @@ async function figyelesFuttat(job, opts) {
 
         }
 
+        // 2b) Az imobiliare.ro-s hirdetések egyenként, a saját oldalukon (services/elerhetoseg.js): a levettet
+        //     az imobiliare a keresőjére / térképére irányítja – a lista ezt nem mindig mutatja.
+        //     Amit a listánál (vagy az elmúlt 6 órában) már megnéztünk, azt nem kérdezzük újra.
+        if (!opts.helyi) {
+            if (teljesVaros) {
+                await elerhetoseg.futtat({ job, limit: 5000, ora: 6, varosok: opts.varosok, oldalak: ["imobiliare"], megall: () => megall(job) });
+            } else if (opts.ids && opts.ids.length) {
+                const kert = (await db.query("SELECT id, link, statusz, levetel_ok, kulso_azon, lista_hianyzik FROM ingatlanok WHERE id = ANY($1::int[]) AND link ILIKE '%imobiliare.ro/%' AND statusz IN ('aktiv', 'nem_elerheto')", [opts.ids])).rows;
+                job.osszes += kert.length;
+                for (const i of kert) { megall(job); await elerhetoseg.ellenoriz(i, { job }); job.kesz++; }
+            }
+        }
+
         // 3) (2026-11-12 óta kikapcsolva) Az Imoradar24-ről jött hirdetés az Imoradar24-re
         //    mutat – nem keressük meg más oldalakon (nem kerüljük meg az Imoradar24-et).
         //    Ami közvetlenül is megvan (OLX / Publi24 saját listájából), az úgyis ott van.
@@ -1242,8 +1405,14 @@ async function figyelesFuttat(job, opts) {
 
     } catch (e) {
 
-        job.allapot = "hiba";
-        naplo(job, { eredmeny: "hiba", uzenet: e.message });
+        // Az admin leállította: ami addig kész, az megmarad
+        if (e.leallitva) {
+            job.allapot = "kesz";
+            naplo(job, { eredmeny: "leallitva", uzenet: `${job.kesz} / ${job.osszes}` });
+        } else {
+            job.allapot = "hiba";
+            naplo(job, { eredmeny: "hiba", uzenet: e.message });
+        }
 
     }
 
@@ -1257,6 +1426,17 @@ function figyelesIndit(opts = {}) {
     const job = ujJob("figyeles");
     job.promise = ebrenTart.alatt(figyelesFuttat(job, opts));
     return job;
+}
+
+// Az adminból kézzel indított ellenőrzés: egyszerre egy fut, és leállítható
+let kezi = null;
+const keziFut = () => (kezi && !["kesz", "hiba"].includes(kezi.allapot) ? kezi : null);
+function keziEllenorzes(opts) {
+    const van = keziFut();
+    if (van) return { job: van, marFut: true };
+    kezi = figyelesIndit(opts);
+    kezi.leallithato = true;
+    return { job: kezi, marFut: false };
 }
 
 // ---------- figyelt találati listák ----------
@@ -1301,5 +1481,5 @@ async function figyeltFuttat(ids, opts = {}) {
 
 }
 
-module.exports = { indit, allapot, figyeltFuttat, figyelesIndit, frissitForrasbol, ujJob, imoradarLink, varosCsoport, kozvetlenIndit,
-    kozvetlenFuttat, futtat, kihagyBeallit, utoMunka, naplo, forrasHelyAdat, IMORADAR_VAROS, IMORADAR_TIPUS, _teszt: { linkKulcsok, elemKulcsok, listaAlap, imoradarAdatlap } };
+module.exports = { keziEllenorzes, keziFut, indit, allapot, figyeltFuttat, figyelesIndit, frissitForrasbol, ujJob, imoradarLink, varosCsoport, kozvetlenIndit,
+    kozvetlenFuttat, futtat, kihagyBeallit, utoMunka, naplo, forrasHelyAdat, IMORADAR_VAROS, IMORADAR_TIPUS, _teszt: { linkKulcsok, elemKulcsok, listaAlap, ugyanazIngatlan }, nemElerhetoJelol };

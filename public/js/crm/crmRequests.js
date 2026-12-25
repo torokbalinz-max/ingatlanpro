@@ -58,7 +58,7 @@ class CrmReq {
                 <i class="fa-solid fa-house text-primary" aria-hidden="true"></i>
                 <div class="flex-fill min-w-0">
                     <a href="#listing/${i.id}" class="fw-semibold">IP-${i.id} · ${esc(i.cim || Types.label(i.tipus))}</a>
-                    <div class="small text-body-secondary">${i.ar ? esc(Utils.eur(i.ar)) + " · " : ""}${esc([i.kerulet, i.varos].filter(Boolean).join(", "))}${i.ugynok_nev ? " · " + esc(i.ugynok_nev) : ""}</div>
+                    <div class="small text-body-secondary">${i.ar ? esc(Utils.eur(i.ar)) + " · " : ""}${esc([i.kerulet && CityManager.keruletLabel(i.kerulet, i.varos), i.varos && CityManager.displayName(i.varos)].filter(Boolean).join(", "))}${i.ugynok_nev ? " · " + esc(i.ugynok_nev) : ""}</div>
                 </div>
                 <button type="button" class="btn btn-sm btn-outline-primary" data-qmegt="${i.id}" data-qcim="${esc(i.cim || "")}"><i class="fa-regular fa-calendar-plus" aria-hidden="true"></i> ${Crm.t("crmViewingShort")}</button>
             </div>`).join("");
@@ -97,7 +97,8 @@ class CrmReq {
             const keres = k => {
                 const nyitott = ["uj", "javasolt"].includes(k.statusz);
                 const cim = k.ingatlan_id ? `<a href="#listing/${k.ingatlan_id}">IP-${k.ingatlan_id} · ${esc(k.ingatlan_cim || "")}</a>`
-                    : `<a href="${esc(k.kulso_link || "#")}" target="_blank" rel="noopener nofollow"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> ${esc((k.kulso_adat && k.kulso_adat.cim) || Crm.domain(k.kulso_link || ""))}</a> <span class="badge text-bg-light">${Crm.t("ofExternal")}</span>`;
+                    : !k.kulso_link ? Offers.toroltCim(k.kulso_adat)
+                    : `<a href="${esc(k.kulso_link)}" target="_blank" rel="noopener nofollow"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> ${esc((k.kulso_adat && k.kulso_adat.cim) || Crm.domain(k.kulso_link))}</a> <span class="badge text-bg-light">${Crm.t("ofExternal")}</span>`;
                 return `
                 <article class="crmReq st-${esc(k.statusz)}">
                     <div class="d-flex flex-wrap justify-content-between gap-2">

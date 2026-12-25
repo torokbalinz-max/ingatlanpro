@@ -36,7 +36,10 @@ const MINDIG_NYITOTT = [/^\/api\/me$/, /^\/api\/config$/, /^\/api\/auth\//,
     /^\/api\/reklam\/keres$/,
     // AI asszisztens (csevegő): vendégként is – korlátozva (services/chatbot.js); privát
     // módban (NYILVANOS=0) a route maga kér belépést
-    /^\/api\/chat$/];
+    /^\/api\/chat$/,
+    // Az eredeti hirdetés megnyitása (él-e még) és a „már nincs fent” jelzés: vendégként is,
+    // korlátozva; privát módban a route maga kér belépést (routes/megnezett.js)
+    /^\/api\/ingatlanok\/\d+\/(megnyitas|jelzes)$/];
 
 function nyilvanosMod() {
     return !/^(0|false|nem|no|privat|privát)$/i.test(String(process.env.NYILVANOS || "").trim());

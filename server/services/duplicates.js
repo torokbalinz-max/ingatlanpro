@@ -491,6 +491,14 @@ async function athelyezEsTorol(client, megtart, torlendo) {
 
     await client.query("DELETE FROM favorites WHERE property_id = ANY($1::int[])", [torlendo]);
 
+    // A "Megtekintve" jelölések is a megtartott hirdetésre kerülnek
+    await client.query(`
+        INSERT INTO megnezett_ingatlanok (user_id, ingatlan_id, elso, utolso, db)
+        SELECT user_id, $1::int, MIN(elso), MAX(utolso), SUM(db)::int FROM megnezett_ingatlanok WHERE ingatlan_id = ANY($2::int[]) GROUP BY user_id
+        ON CONFLICT (user_id, ingatlan_id) DO UPDATE SET elso = LEAST(megnezett_ingatlanok.elso, EXCLUDED.elso),
+            utolso = GREATEST(megnezett_ingatlanok.utolso, EXCLUDED.utolso), db = megnezett_ingatlanok.db + EXCLUDED.db
+    `, [megtart, torlendo]);
+
     await client.query(
         "UPDATE ingatlan_kepek SET ingatlan_id = $1 WHERE ingatlan_id = ANY($2::int[])",
         [megtart, torlendo]
@@ -498,6 +506,23 @@ async function athelyezEsTorol(client, megtart, torlendo) {
 
     await client.query("UPDATE uzenetek SET ingatlan_id = $1 WHERE ingatlan_id = ANY($2::int[])", [megtart, torlendo]);
     await client.query("UPDATE uzenetek SET ajanlott_ingatlan_id = $1 WHERE ajanlott_ingatlan_id = ANY($2::int[])", [megtart, torlendo]);
+
+    // A megtekintések, ajánlatok, kiemelések, megbízás és a CRM adatai is a megtartott hirdetéshez kerülnek
+    for (const tabla of ["megtekintes_keresek", "ajanlatok", "crm_megtekintesek", "crm_tevekenysegek", "crm_iratok",
+        "hivas_jelzesek", "ingatlan_kiemelesek", "ingatlan_panorama", "megbizasok", "penzugy_rendelesek"]) {
+        await client.query(`UPDATE ${tabla} SET ingatlan_id = $1 WHERE ingatlan_id = ANY($2::int[])`, [megtart, torlendo]);
+    }
+    await client.query(`
+        UPDATE ingatlanok SET megbizas_id = (SELECT m.id FROM megbizasok m WHERE m.ingatlan_id = $1 ORDER BY m.id DESC LIMIT 1)
+        WHERE id = $1 AND megbizas_id IS NULL AND EXISTS (SELECT 1 FROM megbizasok m WHERE m.ingatlan_id = $1)`, [megtart]);
+    await client.query(`
+        INSERT INTO crm_ugyfel_ingatlan (ugyfel_id, ingatlan_id, szerep, allapot)
+        SELECT DISTINCT ON (ugyfel_id) ugyfel_id, $1::int, szerep, allapot FROM crm_ugyfel_ingatlan WHERE ingatlan_id = ANY($2::int[])
+        ON CONFLICT (ugyfel_id, ingatlan_id) DO NOTHING`, [megtart, torlendo]);
+    await client.query(`
+        INSERT INTO ajanlat_engedelyek (ingatlan_id, keres_id, iroda_id, user_id, adta)
+        SELECT DISTINCT ON (user_id) $1::int, NULL::int, iroda_id, user_id, adta FROM ajanlat_engedelyek WHERE ingatlan_id = ANY($2::int[]) AND user_id IS NOT NULL
+        ON CONFLICT DO NOTHING`, [megtart, torlendo]);
 
     await client.query("DELETE FROM ingatlanok WHERE id = ANY($1::int[])", [torlendo]);
 

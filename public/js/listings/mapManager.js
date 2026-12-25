@@ -117,6 +117,10 @@ class MapManager {
         tavol();
 
         MapManager.map.on("popupclose", () => MapManager.jelol(null));
+        // Amíg egy hirdetés ablaka nyitva van, a „nincs a térképen” címke ne takarja el (telefonon rálógott)
+        const ablak = nyitva => { const l = document.getElementById("page-map"); if (l) l.classList.toggle("mapPopupNyitva", nyitva); };
+        MapManager.map.on("popupopen", () => ablak(true));
+        MapManager.map.on("popupclose", () => ablak(false));
 
         // A rétegkapcsolók (kerülethatárok, közelítő helyek) a térkép jobb felső sarkába,
         // lebegő kártyára kerülnek (mint egy térkép-alkalmazásban)
@@ -198,6 +202,7 @@ class MapManager {
         const cls = ["ipPin"];
         if (CardsView.kiemelt(i)) cls.push("isFeat");
         if (i.hely_pontossag === "utca") cls.push("isStreet");
+        if (typeof Viewed !== "undefined" && Viewed.van(i.id)) cls.push("isSeen");
         if (i.id === MapManager.aktivId) cls.push("isActive");
         return L.divIcon({
             className: "ipPinWrap",
@@ -245,9 +250,11 @@ class MapManager {
                 ${foto ? `<div class="ipPopupImg"><img src="${Utils.escape(foto)}" referrerpolicy="no-referrer" alt="" onerror="this.parentElement.remove()"></div>` : ""}
                 <div class="ipPopupBody">
                     <div class="ipPopupPrice">${Utils.price(i)}${Utils.arNm(i) ? ` <small>${Utils.eurNm(Utils.arNm(i))}</small>` : ""}</div>
+                    ${Utils.arCsokkenesHtml(i, "ipPopupDrop")}
                     <div class="ipPopupTitle">${Utils.escape(cim)}</div>
                     <div class="ipPopupPlace"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${Utils.escape(CityManager.helyLabel(i))}${i.hely_pontossag === "utca" ? ` <span class="ipPopupApprox">${I18n.t("mapStreetLevel")}</span>` : ""}</div>
                     ${tenyek.length ? `<div class="ipPopupFacts">${tenyek.map(t => `<span>${Utils.escape(t)}</span>`).join("")}</div>` : ""}
+                    ${Viewed.van(i.id) ? `<div class="ipPopupSeen"><i class="fa-solid fa-eye" aria-hidden="true"></i> ${Utils.escape(I18n.t("vwChip"))} · ${Utils.escape(Viewed.mikor(i.id))}</div>` : ""}
                     <button type="button" class="btn btn-primary btn-sm w-100 mt-2" onclick="ListingPage.open(${Number(i.id)})">${kulso
                         ? `${Utils.escape(I18n.f("openOnSource", { s: Sources.label(Sources.kulcs(i)) }))} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>`
                         : I18n.t("detailOpenListing")}</button>

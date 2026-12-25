@@ -16,57 +16,19 @@
 // ============================================================
 
 const express = require("express");
-const crypto = require("crypto");
 const db = require("../db/database");
 const acc = require("../services/accounts");
 const { hiba, csakAdmin } = require("../lib/http");
 const csapat = require("../services/csapat");
+const { latogatoKulcs, ip, TZ } = require("../lib/napiSo");
 
 const router = express.Router();
 
-const TZ = "Europe/Bucharest";
-
 // A weboldal oldalai (minden más "egyeb")
 const OLDALAK = ["home", "properties", "map", "market", "new", "favorites", "valuation", "igenyek",
-    "fiok", "iroda", "irodak", "listing", "jogi"];
+    "fiok", "iroda", "irodak", "listing", "jogi", "csomagok", "eladjuk", "eladas", "erdeklodes", "sugo", "iratok"];
 
 const ROBOT = /bot|crawl|spider|slurp|facebookexternalhit|preview|headless|lighthouse|pingdom|uptime|monitor|curl|wget|python|axios|node-fetch|go-http/i;
-
-const ip = req => req.ip || (req.socket && req.socket.remoteAddress) || "?";
-
-// ---------- napi só ----------
-
-let so = null;      // { nap: "2026-09-28", ertek: "..." }
-
-function maiNap() {
-    return new Date().toLocaleDateString("en-CA", { timeZone: TZ });   // ÉÉÉÉ-HH-NN
-}
-
-async function napiSo() {
-
-    const nap = maiNap();
-
-    if (so && so.nap === nap) return so.ertek;
-
-    // Több szerver / újraindulás esetén is ugyanaz a só egész nap
-    const r = await db.query("SELECT ertek FROM beallitasok WHERE kulcs = 'stat_so'");
-    let t = null;
-    try { t = r.rowCount ? JSON.parse(r.rows[0].ertek) : null; } catch (e) { t = null; }
-
-    if (!t || t.nap !== nap) {
-        // Új nap: új só, a régi felülíródik (törlődik)
-        t = { nap, ertek: crypto.randomBytes(32).toString("hex") };
-        await db.query(
-            `INSERT INTO beallitasok (kulcs, ertek, updated_at) VALUES ('stat_so', $1, NOW())
-             ON CONFLICT (kulcs) DO UPDATE SET ertek = EXCLUDED.ertek, updated_at = NOW()`,
-            [JSON.stringify(t)]
-        );
-    }
-
-    so = t;
-    return t.ertek;
-
-}
 
 function eszkoz(ua) {
     if (/ipad|tablet|kindle|silk|(android(?!.*mobile))/i.test(ua)) return "tablet";
@@ -104,9 +66,7 @@ router.post("/api/stat/pv", async (req, res) => {
             }
         } catch (e) { forras = null; }
 
-        const latogato = crypto.createHash("sha256")
-            .update(await napiSo() + "|" + ip(req) + "|" + ua)
-            .digest("hex").slice(0, 16);
+        const latogato = await latogatoKulcs(req);
 
         await db.query(
             `INSERT INTO latogatasok (latogato, oldal, ingatlan_id, eszkoz, nyelv, forras, bejelentkezve)

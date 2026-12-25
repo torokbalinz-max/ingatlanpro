@@ -12,9 +12,10 @@ const allapotok = require("../services/allapotok");
 const location = require("../services/location");
 const districts = require("../services/districts");
 const { hiba, csakAdmin, csakBelepve } = require("../lib/http");
-const { LISTA_MEZOK } = require("../lib/sql");
+const { LISTA_MEZOK, nyilvanosSorok } = require("../lib/sql");
 const csapat = require("../services/csapat");
 const acc = require("../services/accounts");
+const hirdetesTorles = require("../services/hirdetesTorles");
 const kornyek = require("../services/kornyek");
 const Telepulesek = require("../../public/js/core/telepulesek");
 const irodak = require("./irodak");
@@ -41,13 +42,7 @@ router.get("/api/ingatlanok", async (req, res) => {
                 : await db.query(`SELECT ${LISTA_MEZOK} FROM ingatlanok i WHERE i.statusz = 'aktiv'${tesztSzur} ORDER BY i.id`);
         }
 
-        // Más oldalról átvett hirdetés: a forrás szövegét (címét) nyilvánosan nem
-        // mutatjuk – a felület az adatokból (típus, szobák, város) állít össze címet
-        if (req.szerep !== "admin") {
-            result.rows.forEach(r => { if (r.forras_tipus === "import") r.cim = null; });
-        }
-
-        res.json(result.rows);
+        res.json(nyilvanosSorok(result.rows, req));
 
     } catch (err) {
         hiba(res, err);
@@ -704,6 +699,8 @@ router.delete("/api/ingatlanok/:id", csakBelepve, async (req, res) => {
         // A munkatárs szerkesztheti, de nem törölheti
         if (!jog.ok || jog.csapat) return res.status(403).json({ error: "not_owner" });
 
+        // A vevők értesítése, a megtekintések / ajánlatok lezárása (services/hirdetesTorles.js)
+        await hirdetesTorles.elott(req.params.id).catch(e => console.error("Törlés előtt:", e.message));
         await db.query("DELETE FROM favorites WHERE property_id = $1", [req.params.id]);
         await db.query("DELETE FROM ingatlanok WHERE id = $1", [req.params.id]);
 

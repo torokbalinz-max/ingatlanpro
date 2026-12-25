@@ -8,7 +8,7 @@
 const express = require("express");
 const db = require("../db/database");
 const { hiba } = require("../lib/http");
-const { LISTA_MEZOK } = require("../lib/sql");
+const { LISTA_MEZOK, nyilvanosSorok } = require("../lib/sql");
 const chatbot = require("../services/chatbot");
 const funkciok = require("../services/funkciok");
 
@@ -52,7 +52,7 @@ router.post("/api/chat", async (req, res) => {
             const r = await db.query(`SELECT ${LISTA_MEZOK} FROM ingatlanok i WHERE i.id = ANY($1::int[]) AND i.statusz = 'aktiv'`, [e.hirdetesek]);
             const sorrend = new Map(e.hirdetesek.map((id, n) => [id, n]));
             hirdetesek = r.rows.sort((a, c) => sorrend.get(a.id) - sorrend.get(c.id));
-            if (req.szerep !== "admin") hirdetesek.forEach(x => { if (x.forras_tipus === "import") x.cim = null; });
+            nyilvanosSorok(hirdetesek, req);
         }
 
         res.json({ valasz: e.valasz, hirdetesek, kereses: e.kereses });

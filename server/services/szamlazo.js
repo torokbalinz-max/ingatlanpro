@@ -217,10 +217,12 @@ async function kiallit(szamlaId, { fizetesiMod } = {}) {
     if (!(Number(s.brutto) > 0)) return { kihagyva: true };
     if (s.kulso_szam && s.hivatalos_szamlazo) return { szam: s.kulso_szam, mar_volt: true };
 
-    // ugyanarra ne fusson két kiállítás egyszerre
+    // ugyanarra ne fusson két kiállítás egyszerre (ha a szerver közben leállt, a saját számla 10 perc után
+    // újra megpróbálható – ha már elkészült, a sajat() azt adja vissza, nem készít másikat)
     const zar = await db.query(
         `UPDATE penzugy_szamlak SET hivatalos_szamlazo = $2, hivatalos_hiba = NULL, hivatalos_at = NOW()
-         WHERE id = $1 AND (hivatalos_szamlazo IS NULL OR hivatalos_hiba IS NOT NULL) RETURNING id`, [s.id, sz]);
+         WHERE id = $1 AND (hivatalos_szamlazo IS NULL OR hivatalos_hiba IS NOT NULL
+               OR (hivatalos_szamlazo = 'sajat' AND $2 = 'sajat' AND kulso_szam IS NULL AND hivatalos_at < NOW() - INTERVAL '10 minutes')) RETURNING id`, [s.id, sz]);
     if (!zar.rowCount) return { folyamatban: true };
 
     const be = await pu.beallitas();

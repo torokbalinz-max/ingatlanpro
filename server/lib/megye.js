@@ -21,4 +21,28 @@ function megyeKulcs(ertek) {
     return s.startsWith("megye:") ? s.slice(6).trim() || null : null;
 }
 
-module.exports = { varosai, megyeKulcs };
+// Magyar megyenevek (a böngészőben ugyanez: cityManager.js – MEGYE_HU)
+const MEGYE_HU = {
+    covasna: "Kovászna", harghita: "Hargita", mures: "Maros", brasov: "Brassó", cluj: "Kolozs",
+    bihor: "Bihar", timis: "Temes", sibiu: "Szeben", alba: "Fehér", arad: "Arad", hunedoara: "Hunyad",
+    "satu mare": "Szatmár", maramures: "Máramaros", salaj: "Szilágy", "bistrita nasaud": "Beszterce-Naszód",
+    bucuresti: "Bukarest", bacau: "Bákó", iasi: "Jászvásár", suceava: "Szucsáva", constanta: "Konstanca",
+    "caras severin": "Krassó-Szörény"
+};
+const egyszeru = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]+/g, " ").trim();
+const magyarNev = megye => MEGYE_HU[egyszeru(megye)] || null;
+
+// Szabadon beírt megye ("Kovászna megye", "județul Covasna", "megye:Covasna") -> a megye neve az
+// adatbázisban, vagy null. Csak akkor, ha tényleg megyét írtak (a puszta "Brassó" a várost jelenti).
+async function felismer(beirt) {
+    const s = String(beirt || "").trim();
+    const k = megyeKulcs(s);
+    if (!k && !/(^|[\s-])(megy[eé]\S*|jude[tțţ]\S*|county)(\s|$)/i.test(s)) return null;
+    const b = egyszeru(k || s.replace(/(^|\s)(megy[eé]\S*|jude[tțţ]\S*|county)(?=\s|$)/gi, " "));
+    if (!b) return null;
+    const r = await db.query("SELECT DISTINCT megye FROM varosok WHERE megye IS NOT NULL");
+    const t = r.rows.map(x => x.megye).find(m => egyszeru(m) === b || egyszeru(magyarNev(m)) === b);
+    return t || null;
+}
+
+module.exports = { varosai, megyeKulcs, magyarNev, felismer };

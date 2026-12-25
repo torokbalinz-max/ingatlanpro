@@ -284,7 +284,7 @@ router.get("/api/reklam/:id/kep", async (req, res) => {
         res.set("Content-Security-Policy", "default-src 'none'");
         res.send(k.adat);
     } catch (err) {
-        res.status(500).end();
+        hiba(res, err);
     }
 });
 

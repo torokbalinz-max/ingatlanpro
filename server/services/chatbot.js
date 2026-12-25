@@ -17,6 +17,7 @@
 const db = require("../db/database");
 const allapotok = require("./allapotok");
 const { becsles } = require("./valuation");
+const megyek = require("../lib/megye");
 
 const MODELL = process.env.AI_CHAT_MODEL || process.env.AI_MODEL || "claude-haiku-4-5";
 const TARTALEK_MODELL = "claude-haiku-5-5";
@@ -51,12 +52,12 @@ let varosCache = null;
 async function varosok() {
     if (varosCache && Date.now() - varosCache.ido < 10 * 60000) return varosCache.adat;
     const v = await db.query(`
-        SELECT v.nev, v.nev_ro, v.anyavaros,
+        SELECT v.nev, v.nev_ro, v.anyavaros, v.megye,
                (SELECT COUNT(*)::int FROM ingatlanok i WHERE i.varos = v.nev AND i.statusz = 'aktiv') AS db
         FROM varosok v ORDER BY v.nev`);
     const k = await db.query("SELECT varos, nev, nev_ro FROM keruletek ORDER BY varos, nev");
     const adat = v.rows.filter(x => x.db > 0).map(x => ({
-        nev: x.nev, nev_ro: x.nev_ro || null, db: x.db,
+        nev: x.nev, nev_ro: x.nev_ro || null, db: x.db, megye: x.megye || null,
         anyavaros: x.anyavaros || null,
         reszek: k.rows.filter(r => r.varos === x.nev).map(r => r.nev_ro && r.nev_ro !== r.nev ? `${r.nev} (${r.nev_ro})` : r.nev)
     }));
@@ -75,6 +76,16 @@ async function varosNev(beirt) {
         || l.find(v => sima(v.nev).startsWith(b) || sima(v.nev_ro).startsWith(b));
     return t ? t.nev : null;
 }
+// Ahol keresni kell: egy város (a környékbeli falvaival együtt) vagy egy egész megye
+//  -> { nev: ahogy a kliens is érti ("Sepsiszentgyorgy" | "megye:Covasna"), megye, varosok: [...] } | null
+async function helyKeres(beirt) {
+    const megye = await megyek.felismer(beirt);
+    if (megye) return { nev: "megye:" + megye, megye, varosok: await megyek.varosai(megye) };
+    const v = await varosNev(beirt);
+    if (!v) return null;
+    const l = await varosok();
+    return { nev: v, megye: null, varosok: [v, ...l.filter(x => x.anyavaros === v).map(x => x.nev)] };
+}
 async function keruletNev(varos, beirt) {
     if (!beirt || !varos) return null;
     const r = await db.query("SELECT nev, nev_ro, aliasok FROM keruletek WHERE varos = $1", [varos]);
@@ -91,7 +102,7 @@ const ESZKOZOK = [
         input_schema: {
             type: "object",
             properties: {
-                varos: { type: "string", description: "A város neve (magyarul vagy románul), a rendszerszöveg listájából" },
+                varos: { type: "string", description: "A város neve (magyarul vagy románul), a rendszerszöveg listájából; egész megyéhez így: \"megye:Covasna\"" },
                 tipus: { type: "string", enum: TIPUSOK, description: "lakas = lakás/garzon, haz = ház, telek = telek, kereskedelmi = üzlethelyiség, iroda = iroda" },
                 ugylet: { type: "string", enum: ["elado", "kiado"] },
                 min_ar: { type: "number", description: "EUR (kiadónál havi EUR)" },
@@ -108,11 +119,11 @@ const ESZKOZOK = [
     },
     {
         name: "piaci_adatok",
-        description: "Egy város piaci átlagai az IngatlanPro aktív, ellenőrzött hirdetéseiből: átlagos és medián €/m², városrészenként is, darabszámmal. Árakról, drága/olcsó városrészekről szóló kérdésekhez.",
+        description: "Egy város (vagy egész megye) piaci átlagai az IngatlanPro aktív, ellenőrzött hirdetéseiből: átlagos és medián €/m², városrészenként (megyénél városonként) is, darabszámmal. Árakról, drága/olcsó városrészekről szóló kérdésekhez.",
         input_schema: {
             type: "object",
             properties: {
-                varos: { type: "string" },
+                varos: { type: "string", description: "Város, vagy egész megye így: \"megye:Covasna\"" },
                 tipus: { type: "string", enum: TIPUSOK },
                 ugylet: { type: "string", enum: ["elado", "kiado"] }
             },
@@ -149,21 +160,22 @@ const RENDEZES = {
 };
 
 async function hirdetesKereses(be) {
-    const varos = await varosNev(be.varos);
+    const hely = await helyKeres(be.varos);
+    const varos = hely && hely.nev;
     if (!varos) return { hiba: "ismeretlen_varos", varosok: (await varosok()).map(v => v.nev) };
     const tipus = TIPUSOK.includes(be.tipus) ? be.tipus : "lakas";
     const ugylet = be.ugylet === "kiado" ? "kiado" : "elado";
 
     const felt = ["i.statusz = 'aktiv'", "i.ar > 0", "COALESCE(i.tipus, 'lakas') = $2", "COALESCE(i.ugylet, 'elado') = $3"];
-    const p = [varos, tipus, ugylet];
-    // a város "és környéke" részét is (a falvak)
-    felt.push("(i.varos = $1 OR i.varos IN (SELECT nev FROM varosok WHERE anyavaros = $1))");
+    // a város "és környéke" részét is (a falvak), megyénél a megye városait
+    const p = [hely.varosok, tipus, ugylet];
+    felt.push("i.varos = ANY($1::text[])");
     const szam = (k, op, oszlop) => { const v = Number(be[k]); if (Number.isFinite(v) && v > 0) { p.push(v); felt.push(`${oszlop} ${op} $${p.length}`); } };
     szam("min_ar", ">=", "i.ar"); szam("max_ar", "<=", "i.ar");
     szam("min_nm", ">=", "i.nm"); szam("max_nm", "<=", "i.nm");
     szam("min_szoba", ">=", "i.szobak"); szam("max_szoba", "<=", "i.szobak");
     let kerulet = null;
-    if (be.kerulet) {
+    if (be.kerulet && !hely.megye) {
         kerulet = await keruletNev(varos, be.kerulet);
         if (kerulet) { p.push(kerulet); felt.push(`i.kerulet = $${p.length}`); }
     }
@@ -171,7 +183,7 @@ async function hirdetesKereses(be) {
     const where = felt.join(" AND ");
     const db1 = await db.query(`SELECT COUNT(*)::int AS n, ROUND(AVG(i.ar / NULLIF(i.nm, 0)))::int AS arnm FROM ingatlanok i WHERE ${where}`, p);
     const r = await db.query(`
-        SELECT i.id, i.tipus, i.ugylet, i.ar, i.nm, i.szobak, i.emelet, i.kerulet, i.telepules, i.allapot, i.evszam, i.telek_nm
+        SELECT i.id, i.varos, i.tipus, i.ugylet, i.ar, i.nm, i.szobak, i.emelet, i.kerulet, i.telepules, i.allapot, i.evszam, i.telek_nm
         FROM ingatlanok i WHERE ${where}
         ORDER BY ${RENDEZES[be.rendezes] || RENDEZES.legujabb}
         LIMIT 6`, p);
@@ -182,29 +194,32 @@ async function hirdetesKereses(be) {
         atlag_eur_nm: db1.rows[0].arnm,
         hirdetesek: r.rows.map(i => ({
             id: i.id, ar_eur: Math.round(i.ar), nm: i.nm, szobak: i.szobak, emelet: i.emelet,
-            hely: i.kerulet || i.telepules || null, allapot: i.allapot, epult: i.evszam,
+            hely: [hely.megye ? i.varos : null, i.kerulet || i.telepules].filter(Boolean).join(", ") || null, allapot: i.allapot, epult: i.evszam,
             eur_nm: i.nm ? Math.round(i.ar / i.nm) : null, telek_nm: i.telek_nm
         }))
     };
 }
 
 async function piaciAdatok(be) {
-    const varos = await varosNev(be.varos);
+    const hely = await helyKeres(be.varos);
+    const varos = hely && hely.nev;
     if (!varos) return { hiba: "ismeretlen_varos", varosok: (await varosok()).map(v => v.nev) };
     const tipus = TIPUSOK.includes(be.tipus) ? be.tipus : "lakas";
     const ugylet = be.ugylet === "kiado" ? "kiado" : "elado";
-    const p = [varos, tipus, ugylet];
-    const alap = `FROM ingatlanok WHERE varos = $1 AND statusz = 'aktiv' AND ellenorzott IS NOT FALSE
+    // egy városnál csak maga a város (a falvak külön piac), megyénél az összes városa
+    const p = [hely.megye ? hely.varosok : [varos], tipus, ugylet];
+    const alap = `FROM ingatlanok WHERE varos = ANY($1::text[]) AND statusz = 'aktiv' AND ellenorzott IS NOT FALSE
         AND ar > 0 AND nm > 0 AND COALESCE(tipus, 'lakas') = $2 AND COALESCE(ugylet, 'elado') = $3`;
     const o = await db.query(`SELECT COUNT(*)::int AS db, ROUND(AVG(ar / nm))::int AS atlag,
         ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY ar / nm))::int AS median,
         ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY ar))::int AS median_ar ${alap}`, p);
-    const k = await db.query(`SELECT kerulet, COUNT(*)::int AS db, ROUND(AVG(ar / nm))::int AS atlag
-        ${alap} AND kerulet IS NOT NULL GROUP BY kerulet HAVING COUNT(*) >= 2 ORDER BY atlag DESC`, p);
+    const csoport = hely.megye ? "varos" : "kerulet";
+    const k = await db.query(`SELECT ${csoport}, COUNT(*)::int AS db, ROUND(AVG(ar / nm))::int AS atlag
+        ${alap} AND ${csoport} IS NOT NULL GROUP BY ${csoport} HAVING COUNT(*) >= 2 ORDER BY atlag DESC`, p);
     return {
         varos, tipus, ugylet,
         hirdetesek: o.rows[0].db, atlag_eur_nm: o.rows[0].atlag, median_eur_nm: o.rows[0].median, median_ar_eur: o.rows[0].median_ar,
-        varosreszek: k.rows,
+        [hely.megye ? "varosok" : "varosreszek"]: k.rows,
         megjegyzes: "Kért (hirdetési) árak, nem eladási árak."
     };
 }
@@ -233,6 +248,12 @@ const NYELV = { hu: "magyarul", ro: "românește (románul)", en: "in English (a
 
 async function rendszer(lang, belepve, varos) {
     const v = await varosok();
+    const megyeDb = new Map();
+    v.forEach(x => {
+        const m = x.megye || (v.find(a => a.nev === x.anyavaros) || {}).megye;
+        if (m) megyeDb.set(m, (megyeDb.get(m) || 0) + x.db);
+    });
+    const megyeLista = [...megyeDb].map(([m, db]) => `- megye:${m}${megyek.magyarNev(m) ? ` (${megyek.magyarNev(m)} megye)` : ""}: ${db} hirdetés`).join("\n");
     const lista = v.map(x => `- ${x.nev}${x.nev_ro ? ` (${x.nev_ro})` : ""}: ${x.db} hirdetés${x.anyavaros ? `, a(z) ${x.anyavaros} környékbeli falvai` : ""}${x.reszek.length ? `; városrészek: ${x.reszek.join(", ")}` : ""}`).join("\n");
     const allando = `Te az IngatlanPro asszisztense vagy. Az IngatlanPro egy romániai (erdélyi) ingatlanoldal: egy város összes ingatlanhirdetését gyűjti egy helyre (a saját feltöltések mellett más oldalakról – imobiliare.ro, OLX, Storia, Publi24 – átvett hirdetéseket is), piaci elemzést és értékbecslést ad.
 
@@ -265,9 +286,12 @@ AZ OLDAL RÉSZEI (link → mire jó)
 VÁROSOK ÉS VÁROSRÉSZEK (csak ezekben vannak hirdetések)
 ${lista}
 
+EGÉSZ MEGYÉK (ha a látogató a megyében keres, a "varos" mezőbe ezt írd)
+${megyeLista}
+
 Állapot-értékek (az eszközökhöz): ${allapotok.kulcsok().join(", ")}.`;
 
-    const valtozo = `A látogató ${belepve ? "be van jelentkezve" : "nincs bejelentkezve (a kedvencekhez, értékbecsléshez, hirdetésfeladáshoz be kell lépni)"}. Az oldalon kiválasztott város: ${varos || "nincs"}. A mai dátum: ${new Date().toISOString().slice(0, 10)}.
+    const valtozo = `A látogató ${belepve ? "be van jelentkezve" : "nincs bejelentkezve (a kedvencekhez, értékbecsléshez, hirdetésfeladáshoz be kell lépni)"}. Az oldalon kiválasztott hely: ${varos || "nincs"}. A mai dátum: ${new Date().toISOString().slice(0, 10)}.
 Válaszolj ${NYELV[lang] || NYELV.hu}, a látogató nyelvén (ha más nyelven ír, azon).`;
 
     return [

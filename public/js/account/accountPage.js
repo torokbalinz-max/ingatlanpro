@@ -2,7 +2,8 @@
 //  Fiókom – témák szerint rendezve (bal oldalt a menü, telefonon felül görgethető sáv)
 //
 //   #fiok              Áttekintés: minden rész egy kártyán, egy mondattal, mire jó
-//   Keresés            Kedvencek (#favorites) · Mentett keresések · Keresési igényeim
+//   Keresés            Kedvencek (#favorites) · Mentett keresések · Keresési igényeim ·
+//                      Megnézett ingatlanok (listings/viewed.js)
 //   Ügyeim             Megtekintéseim · Ajánlataim · Érdeklődéseim (#erdeklodes) ·
 //                      Üzenetek · Értesítések
 //   Eladás             Hirdetéseim (+ látogatottság) · Ingatlanom eladása (#eladas)
@@ -28,6 +29,7 @@ class AccountPage {
         // amit keresek / amit hirdetek
         keresesek: { icon: "fa-solid fa-magnifying-glass", label: "acNav_kereseseim", desc: "acDesc_kereseseim", ful: "accTabSearches" },
         igenyek: { icon: "fa-solid fa-bullhorn", label: "accTabRequests", al: "keresesek" },
+        megnezett: { icon: "fa-regular fa-eye", label: "vwAccTab", al: "keresesek" },
         hirdetesek: { icon: "fa-solid fa-house-user", label: "accTabListings", desc: "acDesc_hirdetesek" },
         statisztika: { icon: "fa-solid fa-chart-simple", label: "lsTab", al: "hirdetesek", rejtettFul: true },
         megtekintesek: { icon: "fa-regular fa-calendar-check", label: "acNav_ugyek", desc: "acDesc_ugyek", ful: "acNav_megtekintesek" },
@@ -145,6 +147,7 @@ class AccountPage {
             </div>`;
 
         document.getElementById("accLogout").onclick = e => { e.preventDefault(); AuthManager.logout(); };
+        Utils.aktivLatszik(box);
 
         const body = document.getElementById("accBody");
 
@@ -155,6 +158,7 @@ class AccountPage {
             statisztika: () => ListingStats.render(body),
             keresesek: () => AccountPage.keresesek(body),
             igenyek: () => AccountPage.igenyek(body),
+            megnezett: () => Viewed.fiok(body),
             uzenetek: () => {
                 const ny = AccountPage.nyitando;
                 AccountPage.nyitando = null;

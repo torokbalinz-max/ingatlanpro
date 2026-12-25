@@ -242,6 +242,7 @@ body:not([data-page="admin"]) .favBtn:hover { transform: scale(1.08); }
 .gallery.noPhotos {
     min-height: 220px;
     height: auto;
+    aspect-ratio: auto;   /* különben telefonon a magasság alapján szélesebb lenne a képernyőnél */
     border-radius: var(--ip-radius);
     display: flex;
     flex-direction: row;

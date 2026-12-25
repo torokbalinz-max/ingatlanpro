@@ -931,7 +931,7 @@ class Crm {
             const esc = Crm.esc;
             const i = u.igeny || {};
             const igenySzoveg = [
-                i.ugylet ? Types.ugyletLabel(i.ugylet) : "", i.tipus ? Types.label(i.tipus) : "", i.varos, i.kerulet,
+                i.ugylet ? Types.ugyletLabel(i.ugylet) : "", i.tipus ? Types.label(i.tipus) : "", i.varos && CityManager.displayName(i.varos), i.kerulet,
                 i.ar_min || i.ar_max ? `${i.ar_min ? Utils.eur(i.ar_min) : ""}–${i.ar_max ? Utils.eur(i.ar_max) : ""}` : "",
                 i.szoba_min ? `${i.szoba_min}+ ${Crm.t("crmRooms")}` : "", i.nm_min ? `${i.nm_min}+ m²` : ""
             ].filter(Boolean).join(" · ");
@@ -2126,6 +2126,7 @@ class Crm {
                                     ${a.ingatlan_ar ? `<div class="text-body-secondary">${Crm.t("ofAsking")}: ${esc(Crm.penz(a.ingatlan_ar, "EUR"))} · ${Math.round((a.osszeg / a.ingatlan_ar - 1) * 100)}%</div>` : ""}` : ""}
                                 ${a.kulso_link ? `<div><span class="badge text-bg-info">${Crm.t("ofExternal")}</span> <a href="${esc(a.kulso_link)}" target="_blank" rel="noopener nofollow">${esc(Crm.domain(a.kulso_link))}</a></div>
                                     ${a.kulso_adat ? `<div class="text-body-secondary">${esc([a.kulso_adat.cim, a.kulso_adat.ar ? Crm.penz(a.kulso_adat.ar, "EUR") : ""].filter(Boolean).join(" · "))}</div>` : ""}` : ""}
+                                ${!a.ingatlan_id && !a.kulso_link ? Offers.toroltCim(a.kulso_adat) : ""}
                             </div>
                         </div>
                         <div class="crmOfferMeta small mt-2">

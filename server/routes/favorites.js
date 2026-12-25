@@ -5,7 +5,7 @@
 const express = require("express");
 const db = require("../db/database");
 const { hiba, csakBelepve } = require("../lib/http");
-const { LISTA_MEZOK } = require("../lib/sql");
+const { LISTA_MEZOK, nyilvanosSorok } = require("../lib/sql");
 
 const router = express.Router();
 
@@ -23,7 +23,7 @@ router.get("/api/favorites", async (req, res) => {
             ORDER BY f.created_at DESC NULLS LAST, i.id
         `, [req.user.id]);
 
-        res.json(result.rows);
+        res.json(nyilvanosSorok(result.rows, req));
 
     } catch (err) {
         hiba(res, err);

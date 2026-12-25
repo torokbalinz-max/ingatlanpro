@@ -886,5 +886,5 @@ module.exports = {
     gazdagit, kozvetitoLink, kozvetitoOldal, helySzint,
     olxOldalbol, storiaOldalbol, storiaListabol, olxKeres, olxVarosId, olxVarosAjanlatai, olxAdat, slug,
     storiaKeres, storiaListaUrl, forrasKereso, forrasKulcs, valodiForrasKeres, javitMind, azonositoSzerint, forrasokFeloldasa,
-    olxAllapot, kozvetlenHirdetes, ismertLinkElore, olxIdJo, olxListabol, publi24Listabol, legjobbJelolt, keresesbolPontos
+    olxAllapot, kozvetlenHirdetes, ismertLinkElore, olxIdJo, olxListabol, publi24Listabol, legjobbJelolt, cimHasonlo, keresesbolPontos
 };

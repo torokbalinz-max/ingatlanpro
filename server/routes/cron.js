@@ -21,7 +21,8 @@ router.post("/api/cron/run", async (req, res) => {
     res.json({ elindult: true });
 
     // 1) minden város forrásai (OLX, Storia közvetlenül, majd az Imoradar24 / saját linkek:
-    //    új hirdetések, frissítés, a levettek le), 2) meglévők elérhetősége,
+    //    új hirdetések, frissítés, a levettek le), 2) meglévők elérhetősége: a legrégebben
+    //    ellenőrzöttek frissítése, majd él-e még a hirdetés a saját oldalán (imobiliare.ro is),
     // 3) az új hirdetések képeinek ujjlenyomata (duplikátumokhoz),
     // 4) értesítések (mentett keresések, vevői igények, kedvencek ára) – a
     //    felhasználó beállítása szerint azonnal / naponta / hetente (services/ertesitesek.js)
@@ -31,6 +32,7 @@ router.post("/api/cron/run", async (req, res) => {
     ebren.indit();
     require("../services/forrasLista").futtat({ mind: true }).promise
         .then(() => importer.figyelesIndit({ limit: 150 }).promise)
+        .then(() => require("../services/elerhetoseg").futtat({ limit: 400 }).catch(e => console.error("Elérhetőség:", e.message)))
         .then(() => { const j = imagehash.indit(400); return j && j.promise; })
         .then(() => require("../services/duplicates").autoOsszevon().catch(e => console.error("Duplikátumok:", e.message)))
         // ha egy ingatlan több oldalon is fent van: a fő link az admin sorrendje szerint
@@ -39,6 +41,7 @@ router.post("/api/cron/run", async (req, res) => {
         .then(() => require("./statistics").havontaMent())
         .then(() => require("../services/megbizasAuto").futtat())
         .then(() => require("../services/efacturaSpv").futtat())
+        .then(() => require("../services/megnezett").takarit())
         .catch(err => console.error("Cron hiba:", err))
         .finally(() => ebren.leall());
 

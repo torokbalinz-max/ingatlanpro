@@ -10,6 +10,7 @@ const imagehash = require("../services/imagehash");
 const ai = require("../services/ai");
 const autofix = require("../services/autofix");
 const quality = require("../services/quality");
+const elerhetoseg = require("../services/elerhetoseg");
 const { hiba, csakAdmin } = require("../lib/http");
 const csapat = require("../services/csapat");
 const { LISTA_MEZOK } = require("../lib/sql");
@@ -45,12 +46,90 @@ router.get("/api/admin/unavailable", csapat.csakResz("ellenorzes"), async (req, 
     try {
         const params = [];
         const hol = csapat.reszSql(await csapat.kontextus(req), "ellenorzes", params, "i.");
-        const r = await db.query(`SELECT ${LISTA_MEZOK} FROM ingatlanok i WHERE i.statusz = 'nem_elerheto' AND ${hol} ORDER BY i.utolso_ellenorzes DESC NULLS LAST`, params);
+        const r = await db.query(`SELECT ${LISTA_MEZOK}, i.levetel_ok, i.utoljara_lattuk FROM ingatlanok i WHERE i.statusz = 'nem_elerheto' AND ${hol} ORDER BY i.updated_at DESC NULLS LAST, i.id DESC`, params);
         res.json(r.rows);
     } catch (err) {
         hiba(res, err);
     }
 
+});
+
+// ---------- Él-e még a hirdetés az eredeti oldalon (services/elerhetoseg.js) ----------
+
+// Forrásoldalanként a helyzet, az utolsó kör, a látogatók jelzései – a munkatársnak a hatókörében
+router.get("/api/admin/elerhetoseg", csapat.csakResz("ellenorzes"), async (req, res) => {
+    try {
+        const params = [];
+        const hol = csapat.reszSql(await csapat.kontextus(req), "ellenorzes", params, "i.");
+        const k = await csapat.kontextus(req);
+        const futo = importer.keziFut();
+        res.json({
+            ...(await elerhetoseg.osszegzes(hol, params)), kapcsolhat: req.szerep === "admin",
+            mindet: req.szerep === "admin" || csapat.globalis(k, "ellenorzes") || csapat.globalis(k, "beolvasas"),
+            futo: futo ? { jobId: futo.id, varosok: futo.varosok || null } : null
+        });
+    } catch (err) {
+        hiba(res, err);
+    }
+});
+
+// Az automatikus (háttérben futó) ellenőrzés be / ki
+router.put("/api/admin/elerhetoseg", csakAdmin, async (req, res) => {
+    try {
+        await autofix.beallitas("elerhetoseg_auto", req.body && req.body.auto === false ? "0" : "1");
+        res.json({ auto: await elerhetoseg.autoBe() });
+    } catch (err) {
+        hiba(res, err);
+    }
+});
+
+// Egy város automatikus ellenőrzése be / ki: { varos, be }
+router.put("/api/admin/elerhetoseg/varos", csapat.csakVarosra("ellenorzes", "beolvasas"), async (req, res) => {
+    try {
+        const b = req.body || {};
+        if (!(await elerhetoseg.varosKapcsol(b.varos, b.be !== false))) return res.status(404).json({ error: "not_found" });
+        res.json({ varos: b.varos, be: b.be !== false });
+    } catch (err) {
+        hiba(res, err);
+    }
+});
+
+// A kézzel indított ellenőrzés leállítása (városi joggal csak a saját városáé)
+router.post("/api/admin/recheck/leallit", csapat.csakPanel, async (req, res) => {
+    try {
+        const job = importer.keziFut();
+        if (!job) return res.json({ leallitva: false });
+        const joga = async v => (await csapat.varosJog(req, "ellenorzes", v)) || (await csapat.varosJog(req, "beolvasas", v));
+        for (const v of job.varosok && job.varosok.length ? job.varosok : [null]) {
+            if (!(await joga(v))) return res.status(403).json({ error: "not_in_scope" });
+        }
+        job.leallitva = true;
+        res.json({ leallitva: true });
+    } catch (err) {
+        hiba(res, err);
+    }
+});
+
+// Egy forrásoldal régóta sehol nem látott hirdetéseinek levétele
+router.post("/api/admin/elerhetoseg/regiek", csapat.csakResz("ellenorzes"), async (req, res) => {
+    try {
+        const params = [];
+        const hol = csapat.reszSql(await csapat.kontextus(req), "ellenorzes", params, "i.");
+        res.json({ levett: await elerhetoseg.regiekLe(req.body && req.body.oldal, hol, params) });
+    } catch (err) {
+        hiba(res, err);
+    }
+});
+
+// A látogatói jelzés elvetése: a hirdetés fent van
+router.delete("/api/admin/elerhetoseg/jelzes/:id", csapat.csakResz("ellenorzes"), csapat.csakHirdetesen("ellenorzes"), async (req, res) => {
+    try {
+        await db.query("DELETE FROM elerhetoseg_jelzesek WHERE ingatlan_id = $1", [req.params.id]);
+        await db.query("UPDATE ingatlanok SET utoljara_lattuk = NOW(), lista_hianyzik = NULL WHERE id = $1", [req.params.id]);
+        res.json({ siker: true });
+    } catch (err) {
+        hiba(res, err);
+    }
 });
 
 // A naptár számlálója: lezáratlan (elmúlt) megtekintések + várólista
@@ -174,7 +253,7 @@ router.post("/api/admin/review/:id/approve", csapat.csakResz("ellenorzes"), csap
 router.post("/api/admin/unavailable/:id/restore", csapat.csakResz("ellenorzes"), csapat.csakHirdetesen("ellenorzes"), async (req, res) => {
 
     try {
-        await db.query("UPDATE ingatlanok SET statusz = 'aktiv', updated_at = NOW() WHERE id = $1", [req.params.id]);
+        await db.query("UPDATE ingatlanok SET statusz = 'aktiv', levetel_ok = NULL, lista_hianyzik = NULL, utoljara_lattuk = NOW(), updated_at = NOW() WHERE id = $1", [req.params.id]);
         res.json({ siker: true });
     } catch (err) {
         hiba(res, err);
@@ -224,9 +303,11 @@ router.post("/api/admin/recheck", csapat.csakVarosra("ellenorzes", "beolvasas"),
         const varosok = req.body.varos ? await importer.varosCsoport(req.body.varos) : null;
         const limit = varosok ? null : Math.min(Number(req.body.limit) || 100, 2000);
 
-        const job = importer.figyelesIndit({ ids, limit, varosok });
+        // Egyszerre egy ellenőrzés fut; ha már megy egy, azt mutatjuk
+        const { job, marFut } = importer.keziEllenorzes({ ids, limit, varosok });
+        if (varosok && !marFut) job.varosok = varosok;
 
-        res.json({ jobId: job.id, varosok });
+        res.json({ jobId: job.id, varosok: job.varosok || null, marFut });
 
     } catch (err) {
         hiba(res, err);
@@ -429,6 +510,7 @@ router.post("/api/admin/invalid/delete", csapat.csakGlobalis("ellenorzes"), asyn
 
         if (!ids.length) return res.status(400).json({ error: "bad_request" });
 
+        await require("../services/hirdetesTorles").elott(ids).catch(e => console.error("Törlés előtt:", e.message));
         await db.query("DELETE FROM favorites WHERE property_id = ANY($1::int[])", [ids]);
         const r = await db.query("DELETE FROM ingatlanok WHERE id = ANY($1::int[])", [ids]);
 

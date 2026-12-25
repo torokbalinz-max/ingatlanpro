@@ -125,8 +125,8 @@ class Notifications {
         if (!h) return "";
         const esc = Utils.escape;
         const kep = h.kep ? (String(h.kep).startsWith("db:") ? "/api/kepek/" + String(h.kep).slice(3) : Utils.imgUrl(h.kep)) : null;
-        const cim = [Types.label(h.tipus), h.cim || (typeof CityManager !== "undefined" && CityManager.helyReszLabel ? CityManager.helyReszLabel(h) : "") || h.varos].filter(Boolean).join(" – ");
-        const adatok = [h.nm ? Utils.nm(h.nm) : "", h.szobak ? `${h.szobak} ${I18n.t("colSzoba").toLowerCase()}` : ""].filter(Boolean).join(" · ");
+        const cim = [Types.label(h.tipus), h.cim || (typeof CityManager !== "undefined" && CityManager.helyReszLabel ? CityManager.helyReszLabel(h) : "") || CityManager.displayName(h.varos)].filter(Boolean).join(" – ");
+        const adatok = [h.nm ? Utils.nm(h.nm) : "", h.szobak ? `${h.szobak} ${I18n.t("reqRooms")}` : ""].filter(Boolean).join(" · ");
         return `
             <a class="ntfListing" href="#listing/${Number(h.id)}">
                 <span class="ntfThumb">${kep ? `<img src="${esc(kep)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : `<i class="fa-regular fa-image" aria-hidden="true"></i>`}</span>
@@ -155,7 +155,7 @@ class Notifications {
             const le = a.uj < a.regi;
             cim = I18n.t(le ? "ntfPriceDown" : "ntfPriceUp");
             tartalom = Notifications.hirdetes({ ...(a.hirdetes || {}), ar: a.uj },
-                `<span class="ntfPriceChange"><s>${esc(Utils.eur(a.regi))}</s> → <b class="${le ? "text-success" : "text-danger"}">${esc(Utils.eur(a.uj))}</b> (${a.szazalek > 0 ? "+" : ""}${esc(String(a.szazalek))}%)</span>`);
+                `<span class="ntfPriceChange"><s>${esc(Utils.eur(a.regi))}</s> → <b class="${le ? "text-success" : "text-danger"}">${esc(Utils.eur(a.uj))}</b> (${a.szazalek > 0 ? "+" : ""}${esc(Number(a.szazalek || 0).toLocaleString(Utils.locale(), { maximumFractionDigits: 1 }))}%)</span>`);
         } else if (e.tipus === "ajanlat") {
             const p = v => `${Number(v || 0).toLocaleString(Utils.locale(), { maximumFractionDigits: 0 })} ${a.penznem === "RON" ? "lei" : "€"}`;
             cim = a.esemeny ? I18n.f("ntfOffer_" + a.esemeny, { v: p(a.esemeny === "ellenajanlat" ? a.ellen_osszeg : a.osszeg) }) : I18n.f("ntfOfferNew", { v: p(a.osszeg) });

@@ -28,6 +28,8 @@ class SavedSearches {
         const r = [];
         r.push(Types.label(f.tipus || "lakas") + (f.ugylet === "kiado" ? " · " + Types.ugyletLabel("kiado") : ""));
         if (f.varos) r.push(CityManager.helyNev(f.varos));
+        // Megyében a kiválasztott városok
+        if (Array.isArray(f.varosok) && f.varosok.length) r.push(FilterManager.felsorol(f.varosok.map(v => CityManager.displayName(v))));
         // Több kerület / település is lehet (a régi mentéseknél egy)
         const keruletek = Array.isArray(f.keruletek) && f.keruletek.length ? f.keruletek : (f.kerulet ? [f.kerulet] : []);
         const telepulesek = Array.isArray(f.telepulesek) && f.telepulesek.length ? f.telepulesek : (f.telepules ? [f.telepules] : []);
@@ -54,6 +56,7 @@ class SavedSearches {
     static szurok() {
         const f = FilterManager.read();
         delete f.sources;
+        delete f.megnezett;     // a megtekintés napról napra változik – nem a keresés része
         return f;
     }
 
@@ -156,10 +159,12 @@ class SavedSearches {
             set("keresoHely", f.hely);
             set("keresoJelleg", f.jelleg);
             set("keresoMaxTav", f.maxTav);
+            set("keresoMegnezett", "");
             FilterManager.telepulesMS.values = Array.isArray(f.telepulesek) && f.telepulesek.length ? f.telepulesek : (f.telepules ? [f.telepules] : []);
 
             document.getElementById("hideDuplicates").checked = f.hideDup !== false;
             document.getElementById("onlyWithPhotos").checked = !!f.onlyPhotos;
+            document.getElementById("onlyReduced").checked = false;
 
             FilterManager.selectedSources = null;
             FilterManager.renderSources();

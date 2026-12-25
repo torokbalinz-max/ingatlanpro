@@ -192,7 +192,8 @@ async function sajat(user) {
     const eng = await db.query("SELECT ingatlan_id, keres_id FROM ajanlat_engedelyek WHERE user_id = $1", [user.id]);
     return r.rows.map(k => ({
         ...k,
-        ajanlat: k.statusz === "elfogadva" || eng.rows.some(e => (k.ingatlan_id && e.ingatlan_id === k.ingatlan_id) || e.keres_id === k.id)
+        // törölt hirdetésre (services/hirdetesTorles.js) már nem lehet ajánlatot tenni
+        ajanlat: !(k.kulso_adat && k.kulso_adat.torolt) && (k.statusz === "elfogadva" || eng.rows.some(e => (k.ingatlan_id && e.ingatlan_id === k.ingatlan_id) || e.keres_id === k.id))
     }));
 }
 

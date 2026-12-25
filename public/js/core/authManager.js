@@ -486,6 +486,7 @@ class AuthManager {
             // A kedvencek, admin számlálók stb. frissítése (a kapunál az indítás tölti be)
             if (!kapu && typeof DataManager !== "undefined") {
                 DataManager.loadFavoriteIds();
+                if (typeof Viewed !== "undefined") Viewed.load();
                 if (typeof AdminManager !== "undefined") AdminManager.refreshPendingCount();
                 if (typeof PageManager !== "undefined" && PageManager.current) PageManager.show(location.hash.replace("#", "") || "home", { fromHash: true });
             }

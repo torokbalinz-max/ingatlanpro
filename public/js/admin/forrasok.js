@@ -280,9 +280,10 @@ AdminManager.forrasFuttat = function (body) {
 document.addEventListener("click", e => {
     const b = e.target.closest("[data-fs-leallit]");
     if (!b) return;
-    if (!confirm(I18n.t("fsStopConfirm"))) return;
+    const ell = b.dataset.fsLeallit === "ell";      // meglévők ellenőrzése (Nem elérhető / Karbantartás)
+    if (!confirm(I18n.t(ell ? "elStopConfirm" : "fsStopConfirm"))) return;
     b.disabled = true;
-    fetch("/api/admin/forraslista/leallit", { method: "POST" }).catch(() => { b.disabled = false; });
+    fetch(ell ? "/api/admin/recheck/leallit" : "/api/admin/forraslista/leallit", { method: "POST" }).catch(() => { b.disabled = false; });
 });
 
 AdminManager.forrasFigyel = function (jobId) {

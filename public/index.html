@@ -62,6 +62,7 @@
     <link rel="stylesheet" href="css/v26.css">
     <link rel="stylesheet" href="css/v27.css">
     <link rel="stylesheet" href="css/v28.css">
+    <link rel="stylesheet" href="css/v29.css">
 </head>
 
 <body>
@@ -142,7 +143,7 @@
                 <button type="button" class="btn langBtn" data-lang="ro">RO</button>
             </div>
 
-            <button class="navIconBtn" id="btnDarkMode" type="button" data-i18n-title="darkModeToggle" title="Sötét mód" aria-label="Dark mode">
+            <button class="navIconBtn" id="btnDarkMode" type="button" data-i18n-title="darkModeToggle" title="Sötét mód" aria-label="Sötét mód" data-i18n-aria-label="darkModeToggle">
                 <i class="fa-solid fa-moon"></i>
             </button>
 
@@ -192,7 +193,7 @@
 
 <!-- Telefonon és iPaden állva: alsó menüsáv a leggyakoribb négy ponttal
      (Ingatlanok · Térkép · Feladás · Keresek), a Menü gomb a többit nyitja -->
-<nav class="mobBar" aria-label="Menü">
+<nav class="mobBar" aria-label="Menü" data-i18n-aria-label="mobMenu">
     <a class="mobBarItem" href="#properties" data-page="properties"><i class="fa-solid fa-house" aria-hidden="true"></i><span data-i18n="menuIngatlanok">Ingatlanok</span></a>
     <a class="mobBarItem" href="#map" data-page="map"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i><span data-i18n="mapTitle">Térkép</span></a>
     <a class="mobBarItem mobBarPost" href="#new" data-page="new"><i class="fa-solid fa-plus" aria-hidden="true"></i><span data-i18n="mobPost">Feladás</span></a>
@@ -201,10 +202,10 @@
 </nav>
 
 <div class="mobSheet" id="mobSheet" hidden>
-    <div class="mobSheetPanel" role="dialog" aria-modal="true" aria-label="Menü">
+    <div class="mobSheetPanel" role="dialog" aria-modal="true" aria-label="Menü" data-i18n-aria-label="mobMenu">
         <div class="mobSheetFej">
             <b data-i18n="mobMenu">Menü</b>
-            <button type="button" class="btn-close" id="mobSheetZar" aria-label="Bezár"></button>
+            <button type="button" class="btn-close" id="mobSheetZar" aria-label="Bezárás" data-i18n-aria-label="close"></button>
         </div>
         <div class="mobSheetLista">
             <a href="#home" data-page="home"><i class="fa-solid fa-compass"></i><span><b data-i18n="menuHome">Kezdőlap</b></span></a>
@@ -270,7 +271,7 @@
 
     <div class="fbSideBody">
 
-        <div class="btn-group fbUgylet w-100" role="group" aria-label="Eladó / kiadó">
+        <div class="btn-group fbUgylet w-100" role="group" aria-label="Ügylet" data-i18n-aria-label="searchUgylet">
             <input type="radio" class="btn-check" name="searchUgylet" id="ugyletElado" value="elado" checked>
             <label class="btn" for="ugyletElado" data-i18n="ugyletElado">Eladó</label>
             <input type="radio" class="btn-check" name="searchUgylet" id="ugyletKiado" value="kiado">
@@ -385,10 +386,23 @@
                     </select>
                 </div>
 
+                <div class="auth-only" hidden>
+                    <label class="form-label" for="keresoMegnezett" data-i18n="vwFilterLabel">Megtekintett ingatlanok</label>
+                    <select id="keresoMegnezett" class="form-select">
+                        <option value="" data-i18n="allapotMindegy">Mindegy</option>
+                        <option value="nem" data-i18n="vwFilterNew">Csak amit még nem láttam</option>
+                        <option value="igen" data-i18n="vwFilterSeen">Csak amit már megnéztem</option>
+                    </select>
+                </div>
+
                 <div class="switchList">
                     <div class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" id="onlyWithPhotos">
                         <label class="form-check-label" for="onlyWithPhotos" data-i18n="onlyWithPhotos">Csak fényképes hirdetések</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="onlyReduced">
+                        <label class="form-check-label" for="onlyReduced" data-i18n="prFilter">Csak aminek csökkent az ára</label>
                     </div>
                     <div class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" id="hideDuplicates" checked>
@@ -593,13 +607,13 @@
 
                             <span class="ms-3 me-1" data-i18n="bulkAllapotLabel">Állapot:</span>
 
-                            <select id="bulkAllapot" class="form-select form-select-sm" style="max-width:180px;" aria-label="Állapot"></select>
+                            <select id="bulkAllapot" class="form-select form-select-sm" style="max-width:180px;" aria-label="Állapot" data-i18n-aria-label="allapot"></select>
 
                             <button id="btnBulkAllapot" class="btn btn-primary btn-sm" type="button" data-i18n="bulkAllapotBtn">Állapot alkalmazása</button>
 
                             <span class="ms-3 me-1" data-i18n="bulkOpenLabel">Kattintásra:</span>
 
-                            <select id="bulkMegnyitas" class="form-select form-select-sm" style="max-width:200px;" aria-label="Kattintásra">
+                            <select id="bulkMegnyitas" class="form-select form-select-sm" style="max-width:200px;" aria-label="Kattintásra:" data-i18n-aria-label="bulkOpenLabel">
                                 <option value="" data-i18n="bulkOpenChoose">— válassz —</option>
                                 <option value="forras" data-i18n="openMode_forras">Egyből a forrásoldal</option>
                                 <option value="lap" data-i18n="openMode_lap">Saját adatlap az oldalon</option>
@@ -1440,7 +1454,7 @@
                 <a href="#jogi/bejelentes" data-i18n="legalReport">Tartalom bejelentése</a>
             </nav>
         </div>
-        <nav class="appFooterLinks" aria-label="Legal">
+        <nav class="appFooterLinks" aria-label="Jogi információk" data-i18n-aria-label="legalPageTitle">
             <a href="#sugo" data-i18n="menuSugo">Súgó</a>
             <a href="#jogi/impresszum" data-legal-link="impresszum" data-i18n="legalImpresszum">Impresszum</a>
             <a href="#jogi/aszf" data-legal-link="aszf" data-i18n="legalAszf">Felhasználási feltételek</a>
@@ -1505,6 +1519,7 @@
 <script src="js/core/i18n-v25.js"></script>
 <script src="js/core/i18n-v26.js"></script>
 <script src="js/core/i18n-v27.js"></script>
+<script src="js/core/i18n-v28.js"></script>
 <script src="js/core/i18n-crm.js"></script>
 <script src="js/core/i18n-offers.js"></script>
 <script src="js/core/i18n-teszt.js"></script>
@@ -1540,6 +1555,7 @@
 <script src="js/listings/uiManager.js"></script>
 <script src="js/listings/appController.js"></script>
 <script src="js/listings/listingPage.js"></script>
+<script src="js/listings/viewed.js"></script>
 
 <!-- Hirdetésfeladás -->
 <script src="js/new-listing/newPropertyMap.js"></script>

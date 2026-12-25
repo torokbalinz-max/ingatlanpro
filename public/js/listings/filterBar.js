@@ -156,8 +156,9 @@ class FilterBar {
             ures(["keresoMaxTav", "keresoHely"]);
         }
         if (nev === "tobb") {
-            ures(["minEmelet", "maxEmelet", "allapot", "keresoJelleg"]);
+            ures(["minEmelet", "maxEmelet", "allapot", "keresoJelleg", "keresoMegnezett"]);
             FilterBar.el("onlyWithPhotos").checked = false;
+            FilterBar.el("onlyReduced").checked = false;
             FilterBar.el("hideDuplicates").checked = true;
             FilterManager.selectedSources = null;
             FilterManager.renderSources();
@@ -204,7 +205,7 @@ class FilterBar {
         felirat("szoba", szoba ? FilterBar.f("fbRoomsN", "{n} szoba", { n: szoba }) : FilterBar.t("searchSzoba", "Szobák"), !!szoba);
 
         // Több szűrő: hány van bekapcsolva
-        const tobb = [f.minEmelet !== null || f.maxEmelet !== null, !!f.allapot, !!f.jelleg, !!f.onlyPhotos, f.hideDup === false, f.sources !== null && f.sources !== undefined].filter(Boolean).length;
+        const tobb = [f.minEmelet !== null || f.maxEmelet !== null, !!f.allapot, !!f.jelleg, !!f.onlyPhotos, !!f.csokkent, f.hideDup === false, !!f.megnezett, f.sources !== null && f.sources !== undefined].filter(Boolean).length;
         felirat("tobb", FilterBar.t("fbMore", "Több szűrő"), tobb > 0);
         const badge = document.querySelector("[data-fb-badge]");
         if (badge) { badge.hidden = !tobb; badge.textContent = tobb; }
@@ -255,6 +256,8 @@ class FilterBar {
         if (f.allapot) add(Utils.allapotLabel(f.allapot), () => { FilterBar.el("allapot").value = ""; FilterManager.apply(); });
         if (f.jelleg) add(I18n.t("jelleg_" + f.jelleg), () => { FilterBar.el("keresoJelleg").value = ""; FilterManager.apply(); });
         if (f.onlyPhotos) add(I18n.t("onlyWithPhotos"), () => { FilterBar.el("onlyWithPhotos").checked = false; FilterManager.apply(); });
+        if (f.csokkent) add(I18n.t("prDrop"), () => { FilterBar.el("onlyReduced").checked = false; FilterManager.apply(); });
+        if (f.megnezett) add(I18n.t(f.megnezett === "igen" ? "vwFilterSeen" : "vwFilterNew"), () => { FilterBar.el("keresoMegnezett").value = ""; FilterManager.apply(); });
         if (f.hideDup === false) add(FilterBar.t("fbWithDuplicates", "Duplikáltakkal együtt"), () => { FilterBar.el("hideDuplicates").checked = true; FilterManager.apply(); });
         if (f.sources !== null && f.sources !== undefined) add(`${I18n.t("searchTabSources")}: ${[...f.sources].map(Sources.label).join(", ") || "-"}`, () => { FilterManager.selectedSources = null; FilterManager.renderSources(); FilterManager.apply(); });
 

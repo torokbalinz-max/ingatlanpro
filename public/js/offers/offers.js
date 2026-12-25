@@ -35,6 +35,13 @@ class Offers {
         return `${Number(v || 0).toLocaleString(Utils.locale(), { maximumFractionDigits: 0 })} ${p === "RON" ? "lei" : "€"}`;
     }
 
+    // A közben törölt hirdetés neve (szerver: services/hirdetesTorles.js) – a kérés / ajánlat megmarad
+    static toroltCim(adat) {
+        if (!adat) return "";
+        const nev = adat.cim || (adat.tipus ? Types.label(adat.tipus) : "");
+        return `${Utils.escape(nev)}${adat.torolt ? ` <span class="text-body-secondary fw-normal">(${Utils.escape(I18n.t("ofListingDeleted"))})</span>` : ""}`;
+    }
+
     static badge(st) {
         const szin = { uj: "primary", megnezve: "secondary", elfogadva: "success", elutasitva: "dark", ellenajanlat: "warning", visszavonva: "light" }[st] || "light";
         return `<span class="badge text-bg-${szin}">${I18n.t("ofBuyerSt_" + st)}</span>`;
@@ -159,7 +166,7 @@ class Offers {
                     <div class="d-flex flex-wrap justify-content-between gap-2">
                         <div class="min-w-0">
                             <div class="crmOfferAmount">${esc(Offers.penz(a.osszeg, a.penznem))} ${Offers.badge(a.statusz)}</div>
-                            <div class="small text-truncate">${a.ingatlan_id ? `<a href="#listing/${a.ingatlan_id}">${esc(a.ingatlan_cim || "#" + a.ingatlan_id)}</a>` : a.kulso_link ? `<a href="${esc(a.kulso_link)}" target="_blank" rel="noopener nofollow">${esc((a.kulso_adat && a.kulso_adat.cim) || a.kulso_link)}</a>` : ""}</div>
+                            <div class="small text-truncate">${a.ingatlan_id ? `<a href="#listing/${a.ingatlan_id}">${esc(a.ingatlan_cim || "#" + a.ingatlan_id)}</a>` : a.kulso_link ? `<a href="${esc(a.kulso_link)}" target="_blank" rel="noopener nofollow">${esc((a.kulso_adat && a.kulso_adat.cim) || a.kulso_link)}</a>` : Offers.toroltCim(a.kulso_adat)}</div>
                             <div class="small text-body-secondary">${bejovo ? esc(a.nev || "") + (a.telefon ? ` · <a href="tel:${esc(a.telefon)}">${esc(a.telefon)}</a>` : "") + " · " : (a.iroda_nev ? esc(a.iroda_nev) + " · " : "")}${new Date(a.created_at).toLocaleDateString(Utils.locale())}</div>
                         </div>
                     </div>
@@ -188,7 +195,9 @@ class Offers {
                 const mit = b.dataset.mit;
                 let ellen = null;
                 if (mit === "ellenajanlat") { ellen = prompt(I18n.t("ofCounterAmount")); if (!ellen) return; }
-                const valasz = prompt(I18n.t("ofReplyMsg")) || "";
+                // „Mégse”: ne fogadja el / utasítsa el mégis
+                const valasz = prompt(I18n.t("ofReplyMsg"));
+                if (valasz === null) return;
                 Offers.api(`/api/ajanlatok/${b.dataset.ofb}/valasz`, { method: "POST", body: { statusz: mit, ellen_osszeg: ellen, valasz } }).then(() => Offers.fiok(el)).catch(e => alert(Offers.hiba(e)));
             });
         }).catch(e => { el.innerHTML = `<div class="alert alert-danger">${Offers.hiba(e)}</div>`; });

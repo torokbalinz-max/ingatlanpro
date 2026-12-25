@@ -1633,6 +1633,10 @@ class I18n {
             el.title = I18n.t(el.getAttribute("data-i18n-title"));
         });
 
+        document.querySelectorAll("[data-i18n-aria-label]").forEach(el => {
+            el.setAttribute("aria-label", I18n.t(el.getAttribute("data-i18n-aria-label")));
+        });
+
     }
 
     // Mentett statisztikák nyers (magyar) értékeinek fordítása

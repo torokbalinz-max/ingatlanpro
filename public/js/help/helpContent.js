@@ -58,6 +58,12 @@ const HELP_CONTENT = {
                     "Ha bekapcsolod az értesítést, naponta legfeljebb egyszer e-mailt kapsz az új találatokról.",
                     "A mentett kereséseidet a Fiókom → Mentett keresések alatt találod; egy kattintással visszatöltheted őket."
                 ] },
+                { h: "Jelölések a hirdetéseken", ul: [
+                    "<b>Megtekintve</b>: ha be vagy jelentkezve, minden ingatlan, amit már megnyitottál, jelölést kap a kártyán, a térképen és a táblázatban – telefonon és gépen is ugyanúgy. A „Több szűrő” részben elrejtheted őket (Csak amit még nem láttam); a teljes lista és a törlés: Fiókom → Kereséseim → Megnézett ingatlanok.",
+                    "<b>Új</b>: az elmúlt 3 napban került fel.",
+                    "<b>Csökkent az ára</b>: az elmúlt 60 napban olcsóbb lett; látszik a régi ára és a csökkenés. Szűrni is lehet rá.",
+                    "<b>Már nem elérhető</b>: a forrásoldalon levették. Ha ilyenre kattintasz, nálunk nyílik meg egy oldal hasonló ingatlanokkal. Ha te veszed észre, hogy egy hirdetés már nincs fent, visszatérve egy kattintással jelezheted."
+                ] },
                 { tip: "Telefonon a szűrők a „Szűrők” gombra nyílnak le; a Keresés gomb után maguktól becsukódnak, hogy lásd a találatokat." }
             ]
         },
@@ -275,7 +281,8 @@ const HELP_CONTENT = {
                     "Beolvasás: egy hirdetés vagy egy teljes találati lista linkje.",
                     "Figyelt oldalak: időzítve újra átnézzük őket, az új hirdetések maguktól bekerülnek.",
                     "<b>Meglévő hirdetések ellenőrzése</b>: csak a már bent lévő hirdetéseket nézi meg a forrásoldalon (ár, elérhetőség, hiányzó adatok) – új hirdetést nem olvas be.",
-                    "Duplikátumok: ugyanaz az ingatlan több oldalon – összevonhatod, vagy jelölheted, hogy nem ugyanaz."
+                    "Duplikátumok: ugyanaz az ingatlan több oldalon – összevonhatod, vagy jelölheted, hogy nem ugyanaz.",
+                    "<b>Nem elérhető</b>: minden átvett hirdetést naponta megnézünk a saját oldalán; amelyik már a keresőre vagy a térképre irányít át, lekerül. Itt látod oldalanként az állapotot, a látogatók jelzéseit, hogy miért került le egy hirdetés, és vissza is állíthatod."
                 ] },
                 { h: "Állapotok", ul: [
                     "Admin → Állapotok: az állapotok listája kód nélkül bővíthető (pl. újépítésű, félkész).",
@@ -396,6 +403,12 @@ const HELP_CONTENT = {
                     "Click “Save search” at the bottom of the panel and give it a name.",
                     "With alerts on you get at most one e-mail a day about new matches.",
                     "Your saved searches are under My account → Saved searches; load them back with one click."
+                ] },
+                { h: "Marks on the listings", ul: [
+                    "<b>Viewed</b>: when you are logged in, every property you have already opened is marked on the card, on the map and in the table – the same on your phone and computer. Under “More filters” you can hide them (Only ones I haven't seen); the full list and deleting: My account → My searches → Viewed properties.",
+                    "<b>New</b>: added in the last 3 days.",
+                    "<b>Price reduced</b>: it got cheaper in the last 60 days; you can see the old price and the drop. You can filter for it too.",
+                    "<b>No longer available</b>: it was taken down on the original site. If you click one, a page with similar properties opens here. If you notice that a listing is gone, you can tell us with one click when you come back."
                 ] },
                 { tip: "On phones the filters open with the “Filters” button and close after you press Search, so you can see the results." }
             ]
@@ -614,7 +627,8 @@ const HELP_CONTENT = {
                     "Import: the link of one listing or of a whole results page.",
                     "Watched sites: checked again on a schedule, new listings are added automatically.",
                     "<b>Check existing listings</b>: only looks at listings already in the database on their source site (price, availability, missing data) – it does not import new ones.",
-                    "Duplicates: the same property on several sites – merge, or mark as different."
+                    "Duplicates: the same property on several sites – merge, or mark as different.",
+                    "<b>Not available</b>: we check every imported listing on its own page once a day; if it now redirects to the search or the map, it is taken down. Here you see the state per site, the visitors' reports and why a listing was taken down, and you can restore it."
                 ] },
                 { h: "Conditions", ul: [
                     "Admin → Conditions: the list of conditions can be extended without code (e.g. new build, unfinished).",
@@ -735,6 +749,12 @@ const HELP_CONTENT = {
                     "Apasă „Salvează căutarea” jos în panou și dă-i un nume.",
                     "Cu alertele pornite primești cel mult un e-mail pe zi despre rezultatele noi.",
                     "Căutările salvate sunt la Contul meu → Căutări salvate; le reîncarci cu un clic."
+                ] },
+                { h: "Marcajele de pe anunțuri", ul: [
+                    "<b>Văzut</b>: dacă ești autentificat, fiecare proprietate deschisă primește un marcaj pe card, pe hartă și în tabel – la fel pe telefon și pe calculator. La „Mai multe filtre” le poți ascunde (Doar cele nevăzute); lista completă și ștergerea: Contul meu → Căutările mele → Proprietăți văzute.",
+                    "<b>Nou</b>: adăugat în ultimele 3 zile.",
+                    "<b>Preț redus</b>: s-a ieftinit în ultimele 60 de zile; vezi prețul vechi și reducerea. Poți și filtra după asta.",
+                    "<b>Nu mai este disponibil</b>: a fost retras de pe site-ul original. Dacă dai clic pe el, se deschide la noi o pagină cu proprietăți asemănătoare. Dacă observi că un anunț nu mai este acolo, ne poți spune cu un clic când revii."
                 ] },
                 { tip: "Pe telefon filtrele se deschid cu butonul „Filtre” și se închid după Căutare, ca să vezi rezultatele." }
             ]
@@ -953,7 +973,8 @@ const HELP_CONTENT = {
                     "Import: linkul unui anunț sau al unei pagini întregi de rezultate.",
                     "Site-uri urmărite: reverificate periodic, anunțurile noi se adaugă automat.",
                     "<b>Verificarea anunțurilor existente</b>: verifică pe site-ul sursă doar anunțurile deja existente (preț, disponibilitate, date lipsă) – nu importă anunțuri noi.",
-                    "Duplicate: aceeași proprietate pe mai multe site-uri – le unești sau marchezi că nu sunt la fel."
+                    "Duplicate: aceeași proprietate pe mai multe site-uri – le unești sau marchezi că nu sunt la fel.",
+                    "<b>Indisponibile</b>: verificăm zilnic fiecare anunț preluat pe pagina lui; dacă redirecționează la căutare sau la hartă, îl scoatem. Aici vezi starea pe fiecare site, semnalările vizitatorilor, motivul retragerii și îl poți restabili."
                 ] },
                 { h: "Stări", ul: [
                     "Admin → Stări: lista stărilor poate fi extinsă fără cod (de ex. construcție nouă, nefinalizat).",

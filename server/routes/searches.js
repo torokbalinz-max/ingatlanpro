@@ -12,10 +12,10 @@ const router = express.Router();
 
 // A kereső szűrőiből csak az ismert mezőket tároljuk
 const MEZOK = ["varos", "tipus", "ugylet", "minAr", "maxAr", "minNm", "maxNm", "minSzoba", "maxSzoba",
-    "minEmelet", "maxEmelet", "jelleg", "allapot", "kerulet", "telepules", "hely", "hideDup", "onlyPhotos"];
+    "minEmelet", "maxEmelet", "jelleg", "allapot", "kerulet", "telepules", "hely", "maxTav", "hideDup", "onlyPhotos"];
 
-// Több kerület / település egyszerre (listák)
-const LISTAK = ["keruletek", "telepulesek"];
+// Több kerület / település egyszerre, megyében a kiválasztott városok (listák)
+const LISTAK = ["keruletek", "telepulesek", "varosok"];
 
 function tisztaSzurok(f) {
     const o = {};
@@ -50,9 +50,9 @@ router.get("/api/keresesek", csakBelepve, async (req, res) => {
         for (const s of r.rows) {
 
             const f = s.szurok || {};
-            const kulcs = `${f.varos}|${f.tipus}|${f.ugylet}`;
+            const kulcs = `${f.varos}|${f.tipus}|${f.ugylet}|${!!f.maxTav}`;
 
-            if (!cache.has(kulcs)) cache.set(kulcs, await matching.aktivHirdetesek(f.varos, f.tipus || "lakas", f.ugylet || "elado"));
+            if (!cache.has(kulcs)) cache.set(kulcs, await matching.aktivHirdetesek(f.varos, f.tipus || "lakas", f.ugylet || "elado", null, { tav: !!f.maxTav }));
 
             let illo = cache.get(kulcs).filter(i => matching.keresesIllik(i, f));
 
@@ -119,9 +119,11 @@ router.put("/api/keresesek/:id", csakBelepve, async (req, res) => {
         const ertesites = req.body.ertesites !== undefined ? !!req.body.ertesites : s.ertesites;
         const szurok = req.body.szurok ? tisztaSzurok(req.body.szurok) : s.szurok;
 
+        // Újra bekapcsolva (vagy más szűrőkkel): innentől szólunk, a szünet alatt felgyűltekről nem egyszerre
+        const ujrakezd = (ertesites && !s.ertesites) || JSON.stringify(szurok) !== JSON.stringify(s.szurok);
         const u = await db.query(
-            "UPDATE mentett_keresesek SET nev = $1, ertesites = $2, szurok = $3::jsonb WHERE id = $4 RETURNING *",
-            [nev, ertesites, JSON.stringify(szurok), s.id]
+            "UPDATE mentett_keresesek SET nev = $1, ertesites = $2, szurok = $3::jsonb, utolso_ertesites = CASE WHEN $5 THEN NOW() ELSE utolso_ertesites END WHERE id = $4 RETURNING *",
+            [nev, ertesites, JSON.stringify(szurok), s.id, ujrakezd]
         );
 
         res.json(u.rows[0]);

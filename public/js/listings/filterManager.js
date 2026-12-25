@@ -82,7 +82,7 @@ class FilterManager {
             });
         });
 
-        ["hideDuplicates", "onlyWithPhotos"].forEach(id => {
+        ["hideDuplicates", "onlyWithPhotos", "onlyReduced"].forEach(id => {
             document.getElementById(id).addEventListener("change", () => FilterManager.apply());
         });
 
@@ -107,7 +107,7 @@ class FilterManager {
         });
 
         // Legördülők azonnal szűrnek
-        ["allapot", "keresoHely", "keresoJelleg", "keresoMaxTav"].forEach(id => {
+        ["allapot", "keresoHely", "keresoJelleg", "keresoMaxTav", "keresoMegnezett"].forEach(id => {
             document.getElementById(id).addEventListener("change", () => FilterManager.apply());
         });
 
@@ -238,6 +238,7 @@ class FilterManager {
             ugylet: FilterManager.ugylet,
             hideDup: document.getElementById("hideDuplicates").checked,
             onlyPhotos: document.getElementById("onlyWithPhotos").checked,
+            csokkent: document.getElementById("onlyReduced").checked,
             minAr: n("minAr"),
             maxAr: n("maxAr"),
             minNm: n("minNm"),
@@ -256,6 +257,8 @@ class FilterManager {
             // Legfeljebb ennyi km a várostól (légvonalban) – a falvaknál
             maxTav: f.telepules ? n("keresoMaxTav") : null,
             hely: document.getElementById("keresoHely").value,
+            // Megtekintve (csak bejelentkezve): "nem" = amit még nem látott, "igen" = amit már igen
+            megnezett: AuthManager.loggedIn() ? document.getElementById("keresoMegnezett").value : "",
             sources: FilterManager.selectedSources
         };
 
@@ -271,12 +274,14 @@ class FilterManager {
 
         if (f.hideDup && i.dup) return false;
         if (f.onlyPhotos && !Utils.hasPhoto(i)) return false;
+        if (f.csokkent && !Utils.arCsokkenes(i)) return false;
 
-        if (f.minAr !== null && i.ar < f.minAr) return false;
-        if (f.maxAr !== null && i.ar > f.maxAr) return false;
+        // Ha árra vagy méretre szűr, az ár / méret nélküli hirdetés nem felel meg
+        if (f.minAr !== null && !(i.ar >= f.minAr)) return false;
+        if (f.maxAr !== null && !(i.ar > 0 && i.ar <= f.maxAr)) return false;
 
-        if (f.minNm !== null && i.nm < f.minNm) return false;
-        if (f.maxNm !== null && i.nm > f.maxNm) return false;
+        if (f.minNm !== null && !(i.nm >= f.minNm)) return false;
+        if (f.maxNm !== null && !(i.nm > 0 && i.nm <= f.maxNm)) return false;
 
         if (f.minSzoba !== null && (i.szobak || 0) < f.minSzoba) return false;
 
@@ -313,6 +318,8 @@ class FilterManager {
             !(f.hely === "pontos" && i.hely_pontossag === "utca")) return false;
 
         if (f.sources !== null && !(i.forrasok || [i.forras]).some(k => f.sources.has(k))) return false;
+
+        if (f.megnezett && Viewed.van(i.id) !== (f.megnezett === "igen")) return false;
 
         return true;
 
@@ -505,8 +512,10 @@ class FilterManager {
         document.getElementById("keresoHely").value = "";
         document.getElementById("keresoJelleg").value = "";
         document.getElementById("keresoMaxTav").value = "";
+        document.getElementById("keresoMegnezett").value = "";
         document.getElementById("hideDuplicates").checked = true;
         document.getElementById("onlyWithPhotos").checked = false;
+        document.getElementById("onlyReduced").checked = false;
 
         FilterManager.selectedSources = null;
         FilterManager.renderSources();
@@ -545,6 +554,7 @@ class FilterManager {
         if (telepulesek.length) chips.push(`${I18n.t("telepulesLabel")}: ${Utils.escape(FilterManager.felsorol(telepulesek.map(t => t === "_varos" ? I18n.t("telepulesVarosban") : CityManager.telepulesLabel(t))))}`);
         if (f.maxTav !== null && f.maxTav !== undefined) chips.push(I18n.f("maxTavChip", { km: f.maxTav }));
         if (f.hely) chips.push(`${I18n.t("filterHely")}: ${Utils.escape(I18n.t("hely_" + f.hely))}`);
+        if (f.megnezett) chips.push(Utils.escape(I18n.t(f.megnezett === "igen" ? "vwFilterSeen" : "vwFilterNew")));
 
         if (f.sources !== null && f.sources !== undefined) {
             const nevek = [...f.sources].map(Sources.label).join(", ");

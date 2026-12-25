@@ -168,7 +168,17 @@ AdminManager.pollJob = function (jobId, boxId) {
             nem_teljes: I18n.t("importResIncomplete"),
             kozvetlen_ki: I18n.t("importResDirectOff"),
             link_csere: I18n.t("importResLinkSwap"),
-            leallitva: I18n.t("fsStopped")
+            leallitva: I18n.t("fsStopped"),
+            gyanus: I18n.t("elLogSuspect"),
+            uj_link: I18n.t("elLogNewLink"),
+            tovabbra_sincs: I18n.t("elLogStillGone")
+        };
+
+        // Miért került le (nem_elerheto): ugyanaz a szöveg, mint az Admin → Nem elérhető oldalon
+        const okSzoveg = ok => {
+            if (ok === "nincs_a_listaban") return I18n.t("importResNotInList");
+            const k = "elReason_" + ok, t = I18n.t(k);
+            return t === k ? "" : t.replace("{n}", "60");
         };
 
         box.innerHTML = `
@@ -176,8 +186,8 @@ AdminManager.pollJob = function (jobId, boxId) {
                 <div class="card-body">
                     <div class="d-flex justify-content-between mb-2">
                         <b>${job.allapot === "kesz" ? I18n.t(job.leallitva ? "fsStopped" : "importDone") : I18n.t(job.leallitva ? "fsStopping" : "importRunning")}</b>
-                        ${job.tipus === "forrasok" && job.allapot !== "kesz" && job.allapot !== "hiba" && !job.leallitva
-                            ? `<button type="button" class="btn btn-sm btn-outline-danger ms-auto me-3" data-fs-leallit><i class="fa-solid fa-stop" aria-hidden="true"></i> ${I18n.t("fsStop")}</button>` : ""}
+                        ${(job.tipus === "forrasok" || job.leallithato) && job.allapot !== "kesz" && job.allapot !== "hiba" && !job.leallitva
+                            ? `<button type="button" class="btn btn-sm btn-outline-danger ms-auto me-3" data-fs-leallit="${job.tipus === "forrasok" ? "" : "ell"}"><i class="fa-solid fa-stop" aria-hidden="true"></i> ${I18n.t("fsStop")}</button>` : ""}
                         <span>${sorosJob
                             ? Utils.escape(I18n.f("fsDoneSoFar", { kesz: job.kesz, osszes: job.osszes || 0 }))
                             : `${job.kesz} / ${job.osszes || "?"}`}</span>
@@ -203,9 +213,9 @@ AdminManager.pollJob = function (jobId, boxId) {
                                 <span class="badge ${n.eredmeny === "uj" ? "text-bg-success" : n.eredmeny === "hiba" ? "text-bg-danger" : n.eredmeny === "letiltva" ? "text-bg-warning" : "text-bg-light"}">${szoveg[n.eredmeny] || n.eredmeny}</span>
                                 ${n.url ? `<a href="${Utils.escape(n.url)}" target="_blank" rel="noopener">${Utils.escape(n.url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 80))}</a>` : ""}
                                 ${n.db !== undefined ? `(${n.db})` : ""}
-                                ${n.ok === "nincs_a_listaban" ? `<span class="text-muted">${I18n.t("importResNotInList")}</span>` : ""}
+                                ${n.ok && okSzoveg(n.ok) ? `<span class="text-muted">${Utils.escape(okSzoveg(n.ok))}</span>` : ""}
                                 ${n.uzenet ? `<span class="${n.eredmeny === "hiba" ? "text-danger" : "text-body-secondary"}">${Utils.escape(n.uzenet)}</span>` : ""}
-                                ${n.eredmeny === "masik_forras" && n.uj ? `<span class="text-body-secondary">→ ${Utils.escape(String(n.uj).replace(/^https?:\/\/(www\.)?/, "").slice(0, 70))}</span>` : ""}
+                                ${(n.eredmeny === "masik_forras" || n.eredmeny === "uj_link") && n.uj ? `<span class="text-body-secondary">→ ${Utils.escape(String(n.uj).replace(/^https?:\/\/(www\.)?/, "").slice(0, 70))}</span>` : ""}
                                 ${n.forras ? `<span class="text-body-secondary">(${Utils.escape(n.forras)})</span>` : ""}
                                 ${n.regi ? `${Utils.eur(n.regi)} → ${Utils.eur(n.uj)}` : ""}
                                 ${n.hianyzo && n.hianyzo.length ? n.hianyzo.map(m => `<span class="badge text-bg-warning">${I18n.t("field_" + m)}</span>`).join(" ") : ""}

@@ -178,7 +178,7 @@
     .mdChat { grid-template-columns: 1fr; }
     .mdThreads { max-height: 190px; border-right: 0; border-bottom: 1px solid var(--ip-border); }
     .mdChips { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
-    .mdBuyerGrid, .tmGrid, .wsListings { grid-template-columns: 1fr; }
+    .mdBuyerGrid, .tmGrid, .wsListings { grid-template-columns: minmax(0, 1fr); }
     .mdBubble { max-width: 92%; }
     .pmGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

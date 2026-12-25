@@ -61,9 +61,9 @@ router.post("/api/varosok", csapat.csakResz("helyek"), async (req, res) => {
 
     try {
 
-        const nev = (req.body.nev || "").trim();
+        const nev = String(req.body.nev || "").trim();
 
-        if (!nev) return res.status(400).json({ error: "Hiányzó városnév" });
+        if (!nev || typeof req.body.nev !== "string") return res.status(400).json({ error: "Hiányzó városnév" });
 
         // Román név és megye: ezzel a helymeghatározás biztosan a jó várost
         // találja meg (sok a hasonló nevű település)
@@ -171,9 +171,10 @@ router.post("/api/keruletek", csapat.csakResz("helyek"), async (req, res) => {
 
     try {
 
-        const varos = (req.body.varos || "").trim();
-        const nevRo = (req.body.nev_ro || "").trim() || null;
-        const nev = (req.body.nev || "").trim() || nevRo;
+        const sz = v => (typeof v === "string" ? v.trim() : "");
+        const varos = sz(req.body.varos);
+        const nevRo = sz(req.body.nev_ro) || null;
+        const nev = sz(req.body.nev) || nevRo;
 
         if (!varos || !nev) return res.status(400).json({ error: "Hiányzó város vagy kerület név" });
 

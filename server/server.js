@@ -151,6 +151,7 @@ app.use(require("./routes/listings"));
 app.use(require("./routes/images"));
 app.use(require("./routes/places"));
 app.use(require("./routes/favorites"));
+app.use(require("./routes/megnezett"));
 app.use(require("./routes/statistics"));
 app.use(require("./routes/valuation"));
 app.use(require("./routes/admin"));
@@ -182,10 +183,9 @@ app.use(require("./routes/megtekintes"));
 app.use((err, req, res, next) => {
     if (err && (err.type === "entity.too.large" || err.status === 413)) return res.status(413).json({ error: "too_large" });
     if (err && err.type === "entity.parse.failed") return res.status(400).json({ error: "bad_request" });
-    console.error(err);
-    if (res.headersSent) return next(err);
-    // A részletek csak az adminnak
-    res.status(500).json(req.szerep === "admin" ? { error: "server_error", message: err.message } : { error: "server_error" });
+    if (res.headersSent) { console.error(err); return next(err); }
+    // Ugyanaz a válasz, mint az útvonalakban (hibás azonosító: 400; a részletek csak az adminnak)
+    require("./lib/http").hiba(res, err);
 });
 
 // ===================== INDÍTÁS =====================
@@ -222,6 +222,9 @@ app.listen(PORT, () => {
     const penzugy = require("./services/penzugy");
     setTimeout(() => penzugy.kesz().then(() => penzugy.napi()), 20 * 1000);
     setInterval(() => penzugy.napi(), 6 * 3600 * 1000).unref();
+    // Él-e még a hirdetés a forrásoldalon (imobiliare.ro is): 10 percenként egy kis adag, amíg a
+    // szerver ébren van; a nagyobb adag a napi időzítésnél fut (routes/cron.js)
+    require("./services/elerhetoseg").indit();
     // Megbízások: emlékeztetők (24 és 2 órával a megtekintés előtt), lejárt ajánlatok,
     // lezáratlan megtekintések, a szakaszok kapui (15 percenként)
     const mbAuto = () => require("./services/megbizasAuto").futtat().catch(() => { });

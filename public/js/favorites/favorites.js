@@ -101,13 +101,9 @@ class FavoritesManager {
         const n = CardsView.hatasos();
         box.dataset.cols = n;
 
-        box.innerHTML = FavoritesManager.rendezett(lista).map(i => {
-            const html = CardsView.cardHtml(i, { col, wide: n === 1 });
-            if (!FavoritesManager.nemElerheto(i)) return html;
-            // Levett hirdetés: jelölve, halványan (a csillaggal törölhető)
-            return html.replace('class="listingCard ipCard', 'class="listingCard ipCard isGone')
-                .replace('<div class="ipChips">', `<div class="ipChips"><span class="ipChip isGoneChip"><i class="fa-solid fa-ban" aria-hidden="true"></i> ${Utils.escape(t("favGoneChip"))}</span>`);
-        }).join("");
+        // Levett hirdetés: jelölve, halványan (a csillaggal törölhető)
+        box.innerHTML = FavoritesManager.rendezett(lista)
+            .map(i => CardsView.cardHtml(i, { col, wide: n === 1, gone: FavoritesManager.nemElerheto(i) })).join("");
 
         CardsView.bindCards(box);
 

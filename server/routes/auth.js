@@ -348,6 +348,7 @@ router.delete("/api/auth/fiok", csakBelepve, async (req, res) => {
                 ORDER BY (t.szerep = 'vezeto') DESC LIMIT 1)
             WHERE i.owner_id = $1 AND i.iroda_id IS NOT NULL
               AND EXISTS (SELECT 1 FROM iroda_tagok t WHERE t.iroda_id = i.iroda_id AND t.user_id <> $1)`, [u.id]);
+        await require("../services/hirdetesTorles").elott((await client.query("SELECT id FROM ingatlanok WHERE owner_id = $1", [u.id])).rows.map(x => x.id), client);
         await client.query("DELETE FROM favorites WHERE property_id IN (SELECT id FROM ingatlanok WHERE owner_id = $1)", [u.id]);
         await client.query("DELETE FROM ingatlanok WHERE owner_id = $1", [u.id]);
         await client.query("DELETE FROM users WHERE id = $1", [u.id]);

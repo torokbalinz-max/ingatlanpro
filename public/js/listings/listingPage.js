@@ -21,6 +21,8 @@ class ListingPage {
         const k = Sources.kulcs(i);
         if (k === "local" || k === "other") return false;
         if (!Sources.url(i)) return false;
+        // Levették: az eredeti oldal már csak a keresőjére / térképére dobna
+        if (i.statusz === "nem_elerheto") return false;
         if (i.megnyitas === "lap") return false;
         if (i.megnyitas === "forras") return true;
         if ("sajat_feltoltes" in i) return !i.sajat_feltoltes;
@@ -29,7 +31,7 @@ class ListingPage {
 
     // Az automatikus beállítás mit jelent ennél a hirdetésnél
     static autoMod(i) {
-        return ListingPage.forrasra({ ...i, megnyitas: null }) ? "forras" : "lap";
+        return ListingPage.forrasra({ ...i, megnyitas: null, statusz: "aktiv" }) ? "forras" : "lap";
     }
 
     static keres(id) {
@@ -39,14 +41,16 @@ class ListingPage {
     }
 
     // Az eredeti hirdetés új lapon (link-kattintásként, hogy a böngésző ne tiltsa le)
+    //  (a szerverünkön át, amelyik megnézi, él-e még – listings/viewed.js)
     static forrastNyit(i) {
         const a = document.createElement("a");
-        a.href = Sources.url(i) || i.link;
+        a.href = Viewed.cim(i, Sources.url(i) || i.link);
         a.target = "_blank";
         a.rel = "noopener noreferrer nofollow";
         document.body.appendChild(a);
         a.click();
         a.remove();
+        Viewed.forrasra(i);
     }
 
     static open(id, obj) {
@@ -70,6 +74,10 @@ class ListingPage {
             .then(i => {
                 DataManager.prepare([i]);
                 ListingPage.current = i;
+                const kezelo = AuthManager.resz("ellenorzes") || AuthManager.canEdit(i);
+                // Már nem elérhető: nem a forrásoldalra visz, hanem hasonlókat mutat
+                if (CardsView.megszunt(i) && !kezelo) { Viewed.megszunt(i); return; }
+                if (!AuthManager.owns(i)) Viewed.megnezte(i.id);
                 // A forrásoldalra vivő hirdetésnek nincs nyilvános adatlapja (pl. régi
                 // linkről vagy a térképről érkezett látogató): rövid összefoglaló + link
                 if (ListingPage.forrasra(i) && !AuthManager.resz("ellenorzes") && !AuthManager.canEdit(i)) {
@@ -92,7 +100,8 @@ class ListingPage {
     static rerender() {
         if (PageManager.current === "listing" && ListingPage.current) {
             const i = ListingPage.current;
-            if (ListingPage.forrasra(i) && !AuthManager.resz("ellenorzes") && !AuthManager.canEdit(i)) ListingPage.renderKulso(i);
+            if (CardsView.megszunt(i) && !AuthManager.resz("ellenorzes") && !AuthManager.canEdit(i)) Viewed.megszunt(i);
+            else if (ListingPage.forrasra(i) && !AuthManager.resz("ellenorzes") && !AuthManager.canEdit(i)) ListingPage.renderKulso(i);
             else ListingPage.render(i);
         }
     }
@@ -117,10 +126,11 @@ class ListingPage {
                         <div class="card-body">
                             <h5 class="mb-1"><i class="fa-solid fa-globe" aria-hidden="true"></i> ${Utils.escape(I18n.f("extTitle", { s: forrasNev }))}</h5>
                             <p class="text-body-secondary small mb-3">${I18n.t(Sources.keresesre(i) ? "extHelpSearch" : "extHelp")}</p>
-                            <a class="btn btn-primary w-100" href="${Utils.escape(Sources.url(i) || "")}" target="_blank" rel="noopener noreferrer nofollow">
+                            <a class="btn btn-primary w-100" data-megnyit="${i.id}" href="${Utils.escape(Sources.url(i) || "")}" target="_blank" rel="noopener noreferrer nofollow">
                                 ${Utils.escape(I18n.f("extOpen", { s: forrasNev }))} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
                             </a>
                             ${Types.becsulheto(i.tipus) ? `<button type="button" class="btn btn-outline-primary w-100 mt-2" id="lpExtVal"><i class="fa-solid fa-calculator" aria-hidden="true"></i> ${I18n.t("detailValuate")}</button>` : ""}
+                            <button type="button" class="btn btn-link btn-sm w-100 mt-2 vwJelez" id="lpExtGone">${Utils.escape(I18n.t("vwReportLink"))}</button>
                         </div>
                     </div>
                 </div>
@@ -131,6 +141,8 @@ class ListingPage {
         document.getElementById("lpBack").onclick = () => PageManager.show(PageManager.lastListPage || "properties");
         const ev = document.getElementById("lpExtVal");
         if (ev) ev.onclick = () => { PageManager.show("valuation"); ValuationManager.prefill(i).then(() => ValuationManager.run()); };
+        const eg = document.getElementById("lpExtGone");
+        eg.onclick = () => { eg.disabled = true; Viewed.jelez(i).then(v => { if (!v) eg.disabled = false; else if (v.levett) ListingPage.show(i.id); }); };
 
     }
 
@@ -250,7 +262,7 @@ class ListingPage {
                     ${linkek.map(l => {
                         const k = Sources.fromLink(l);
                         return `
-                        <a class="srcRow" href="${Utils.escape(l)}" target="_blank" rel="noopener noreferrer nofollow">
+                        <a class="srcRow" data-megnyit="${i.id}" href="${Utils.escape(l)}" target="_blank" rel="noopener noreferrer nofollow">
                             <span class="srcRowIcon"><i class="fa-solid fa-globe" aria-hidden="true"></i></span>
                             <span class="srcRowText">
                                 <b>${Utils.escape(Sources.label(k))}</b>
@@ -363,6 +375,7 @@ class ListingPage {
                     ${i.statusz === "nem_elerheto" ? `<div class="alert alert-secondary small py-2">${I18n.t("listingUnavailable")}</div>` : ""}
                     ${helyInfo}
                     ${ListingPage.megnyitasBox(i)}
+                    ${atvett && linkek.length && i.statusz === "aktiv" ? `<button class="btn btn-outline-secondary btn-sm w-100 mb-2" id="lpGone"><i class="fa-solid fa-link-slash"></i> ${I18n.t("vwAdminGone")}</button>` : ""}
                     ${i.ellenorzott === false ? `<button class="btn btn-warning btn-sm w-100 mb-2" id="lpReview"><i class="fa-solid fa-list-check"></i> ${I18n.t("openInReview")}</button>` : ""}
                     <div class="d-flex gap-2">
                         <button class="btn btn-outline-secondary btn-sm flex-fill" id="lpEdit"><i class="fa-solid fa-pen"></i> ${I18n.t("detailEdit")}</button>
@@ -396,6 +409,7 @@ class ListingPage {
                         <div class="listingPriceMobile d-lg-none">
                             <span class="listingPriceBig">${Utils.price(i)}</span>
                             <span class="text-body-secondary">${Utils.arNm(i) ? Utils.eurNm(Utils.arNm(i)) : ""}</span>
+                            ${Utils.arCsokkenesHtml(i, "ipDrop w-100")}
                         </div>
                     </div>
 
@@ -441,6 +455,7 @@ class ListingPage {
                         <div class="card">
                             <div class="card-body">
                                 <div class="listingPriceBig">${Utils.price(i)}</div>
+                                ${Utils.arCsokkenesHtml(i)}
                                 <div class="text-body-secondary mb-3">${Utils.arNm(i) ? Utils.eurNm(Utils.arNm(i)) : ""}</div>
 
                                 <div class="d-grid gap-2">
@@ -567,6 +582,9 @@ class ListingPage {
             PageManager.show("valuation");
             ValuationManager.prefill(i).then(() => ValuationManager.run());
         };
+
+        const gone = document.getElementById("lpGone");
+        if (gone) gone.onclick = () => Viewed.adminLevesz(i).then(v => { if (v && v.levett) ListingPage.show(i.id); });
 
         const rev = document.getElementById("lpReview");
         if (rev) rev.onclick = () => { AdminManager.reviewFocusId = i.id; AdminManager.reviewVaros = i.varos || ""; AdminManager.tab = "review"; PageManager.show("admin/review"); };

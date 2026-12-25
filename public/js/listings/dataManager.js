@@ -52,6 +52,7 @@ class DataManager {
     static init() {
 
         DataManager.loadFavoriteIds();
+        Viewed.load();
 
         // a megye csak akkor, ha még létezik (közben törölhették a városait)
         if (DataManager.megye && CityManager.varosok && CityManager.varosok.length && !CityManager.megyeAdat(DataManager.megye)) DataManager.megye = null;
@@ -73,6 +74,10 @@ class DataManager {
             .then(rows => {
 
                 DataManager.prepare(rows);
+
+                // Az „Új” jelölés csak akkor mond valamit, ha nem a fél lista új (pl. a város első beolvasása után)
+                const friss = rows.filter(i => i.created_at && Date.now() - new Date(i.created_at).getTime() < 3 * 86400000).length;
+                DataManager.tulSokUj = friss > 12 && friss > rows.length * 0.35;
 
                 DataManager.ingatlanok = rows;
 

@@ -145,7 +145,8 @@ async function letrehoz(u, tipus, adat, link) {
 function minta(i) {
     const kulso = Array.isArray(i.kulso_kepek) ? i.kulso_kepek : [];
     return {
-        id: i.id, cim: i.cim || null, varos: i.varos || null, kerulet: i.kerulet || null, tipus: i.tipus || "lakas", ugylet: i.ugylet || "elado",
+        // más oldalról átvett hirdetésnél a forrás szövegét (címét) nem mutatjuk (lib/sql.js: nyilvanosSorok)
+        id: i.id, cim: i.forras_tipus === "import" ? null : i.cim || null, varos: i.varos || null, kerulet: i.kerulet || null, tipus: i.tipus || "lakas", ugylet: i.ugylet || "elado",
         ar: i.ar !== null && i.ar !== undefined ? Number(i.ar) : null, nm: i.nm ? Number(i.nm) : null, szobak: i.szobak || null,
         kep: i.kep_id ? "db:" + i.kep_id : (kulso[0] || null)
     };
@@ -176,8 +177,8 @@ async function keresesek(most) {
         const f = s.szurok || {};
         const tipus = f.tipus || "lakas", ugylet = f.ugylet || "elado";
         const utana = s.utolso_ertesites || most;
-        const kulcs = `${f.varos}|${tipus}|${ugylet}|${new Date(utana).toISOString()}`;
-        if (!cache.has(kulcs)) cache.set(kulcs, await matching.aktivHirdetesek(f.varos, tipus, ugylet, utana));
+        const kulcs = `${f.varos}|${tipus}|${ugylet}|${!!f.maxTav}|${new Date(utana).toISOString()}`;
+        if (!cache.has(kulcs)) cache.set(kulcs, await matching.aktivHirdetesek(f.varos, tipus, ugylet, utana, { tav: !!f.maxTav }));
         let uj = cache.get(kulcs).filter(i => new Date(i.created_at) <= new Date(most) && matching.keresesIllik(i, f));
         if (f.hideDup !== false) uj = linkSzerintEgyszer(uj);
         await db.query("UPDATE mentett_keresesek SET utolso_ertesites = $2 WHERE id = $1", [s.id, most]);
@@ -241,7 +242,7 @@ async function valtozasok() {
     const ids = [...hird.keys()];
 
     const ir = await db.query(`
-        SELECT i.id, i.cim, i.varos, i.kerulet, i.tipus, i.ugylet, i.ar, i.nm, i.szobak, i.kulso_kepek, i.statusz,
+        SELECT i.id, i.cim, i.varos, i.kerulet, i.tipus, i.ugylet, i.ar, i.nm, i.szobak, i.kulso_kepek, i.statusz, i.forras_tipus,
                (SELECT k.id FROM ingatlan_kepek k WHERE k.ingatlan_id = i.id ORDER BY k.sorrend, k.id LIMIT 1) AS kep_id
         FROM ingatlanok i WHERE i.id = ANY($1::int[])`, [ids]);
     const ingatlan = new Map(ir.rows.map(i => [i.id, i]));
@@ -337,8 +338,29 @@ const f = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => o[k] ?? "");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const eur = n => (n > 0 ? Math.round(n).toLocaleString("hu-HU").replace(/ /g, " ") + " €" : "–");
 
+// A városok és városrészek neve a levél nyelvén: magyarul a magyar (ékezettel), különben a román
+//  (mint az oldalon: cityManager.js displayName, keruletLabel)
+let helyNevek = null;
+async function helyNevekTolt() {
+    if (helyNevek && Date.now() - helyNevek.ido < 60 * 60 * 1000) return;
+    const v = await db.query("SELECT nev, nev_ro FROM varosok"), k = await db.query("SELECT varos, nev, nev_ro FROM keruletek");
+    helyNevek = {
+        ido: Date.now(),
+        varos: new Map(v.rows.map(x => [x.nev, x.nev_ro])),
+        kerulet: new Map(k.rows.map(x => [x.varos + "|" + x.nev, x.nev_ro]))
+    };
+}
+
+function helyNev(h, t) {
+    const hu = t === SZ.hu, n = helyNevek || { varos: new Map(), kerulet: new Map() };
+    const kerulet = h.kerulet ? (!hu && n.kerulet.get(h.varos + "|" + h.kerulet)) || h.kerulet : "";
+    const varos = h.varos ? (!hu && n.varos.get(h.varos)) || require("./kornyek").magyarNev(h.varos) : "";
+    return [varos, kerulet].filter(Boolean).join(", ");
+}
+
 function hirdetesCim(h, t) {
-    return `${t.tipus[h.tipus] || t.tipus.lakas}${h.cim ? " – " + h.cim : h.kerulet ? " – " + h.kerulet : h.varos ? " – " + h.varos : ""}`;
+    const hely = h.cim || helyNev(h, t);
+    return `${t.tipus[h.tipus] || t.tipus.lakas}${hely ? " – " + hely : ""}`;
 }
 
 function kepUrl(k, alap) {
@@ -406,6 +428,7 @@ function elemLevelben(e, t, alap) {
 
 async function levelKeszit(u, elemek, alap) {
     const t = SZ[NYELVEK.includes(u.nyelv) ? u.nyelv : "hu"];
+    await helyNevekTolt().catch(e => console.error("Helynevek:", e.message));
     const reszek = elemek.map(e => elemLevelben(e, t, alap)).filter(Boolean);
     if (!reszek.length) return null;
     const token = await leiratkozoToken(u.id);
@@ -529,7 +552,7 @@ function uzenetEmailKell(u) {
 
 module.exports = {
     TIPUSOK, GYAKORISAG, ALAP, beallitas, beallitasMent, beallitasBol, nyelvMent,
-    lista, olvasatlanDb, olvasva, torol, letrehoz,
+    lista, olvasatlanDb, olvasva, torol, letrehoz, minta,
     futtat, indit, emailek, leiratkozoToken, leiratkozoEllenoriz, leiratkozik, uzenetEmailKell,
     utolsoFutas: () => utolsoFutas,
     _teszt: { keresesek, igenyek, valtozasok, levelKeszit, elemLevelben }

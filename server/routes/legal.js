@@ -81,6 +81,7 @@ router.get("/api/jogi/adataim", csakBelepve, async (req, res) => {
                 SELECT COUNT(*)::int AS n FROM ingatlan_kepek k JOIN ingatlanok i ON i.id = k.ingatlan_id
                 WHERE i.owner_id = $1`))[0],
             kedvencek: await q("SELECT property_id AS ingatlan_id, created_at FROM favorites WHERE user_id = $1 ORDER BY created_at"),
+            megnezett_ingatlanok: await q("SELECT ingatlan_id, elso, utolso, db FROM megnezett_ingatlanok WHERE user_id = $1 ORDER BY utolso"),
             mentett_keresesek: await q("SELECT id, nev, szurok, ertesites, created_at FROM mentett_keresesek WHERE user_id = $1 ORDER BY id"),
             keresesi_igenyek: await q("SELECT * FROM igenyek WHERE user_id = $1 ORDER BY id"),
             kuldott_uzenetek: await q("SELECT id, cimzett_id, igeny_id, ingatlan_id, ajanlott_ingatlan_id, szoveg, created_at FROM uzenetek WHERE felado_id = $1 ORDER BY id"),

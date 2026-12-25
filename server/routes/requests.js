@@ -14,6 +14,7 @@ const matching = require("../services/matching");
 const notify = require("../services/notify");
 const { TIPUSOK, UGYLETEK } = require("../services/listing");
 const { hiba, csakBelepve } = require("../lib/http");
+const { nyilvanosSorok } = require("../lib/sql");
 
 const router = express.Router();
 
@@ -130,7 +131,7 @@ router.get("/api/igenyek/:id", async (req, res) => {
         let sajatHirdetesek = [];
 
         if (sajat) {
-            illeszkedo = (await matching.aktivHirdetesek(g.varos, g.tipus, g.ugylet)).filter(i => matching.igenyIllik(i, g)).slice(0, 60);
+            illeszkedo = nyilvanosSorok((await matching.aktivHirdetesek(g.varos, g.tipus, g.ugylet)).filter(i => matching.igenyIllik(i, g)).slice(0, 60), req);
         } else if (req.user) {
             const s = await db.query(`
                 SELECT id, cim, ar, nm, szobak, tipus, ugylet, varos, kerulet, telepules FROM ingatlanok
@@ -193,6 +194,8 @@ router.put("/api/igenyek/:id", csakBelepve, async (req, res) => {
 
             const u = await db.query(`
                 UPDATE igenyek SET statusz = $1, updated_at = NOW(),
+                       -- újraindítva: innentől szólunk, a szünet alatt felgyűlt hirdetésekről nem egyszerre
+                       utolso_ertesites = CASE WHEN $1 = 'aktiv' AND (statusz <> 'aktiv' OR lejar < NOW()) THEN NOW() ELSE utolso_ertesites END,
                        lejar = CASE WHEN $1 = 'aktiv' THEN NOW() + INTERVAL '${NAPOK} days' ELSE lejar END
                 WHERE id = $2 RETURNING *`, [statusz, g.id]);
 
@@ -204,7 +207,7 @@ router.put("/api/igenyek/:id", csakBelepve, async (req, res) => {
 
         const u = await db.query(`
             UPDATE igenyek SET ugylet=$1, tipus=$2, varos=$3, keruletek=$4::jsonb, telepules=$5, min_ar=$6, max_ar=$7,
-                   min_nm=$8, max_nm=$9, min_szoba=$10, max_szoba=$11, cim=$12, leiras=$13, updated_at=NOW()
+                   min_nm=$8, max_nm=$9, min_szoba=$10, max_szoba=$11, cim=$12, leiras=$13, updated_at=NOW(), utolso_ertesites=NOW()
             WHERE id = $14 RETURNING *`,
             [d.ugylet, d.tipus, d.varos, JSON.stringify(d.keruletek), d.telepules, d.min_ar, d.max_ar,
              d.min_nm, d.max_nm, d.min_szoba, d.max_szoba, d.cim, d.leiras, g.id]

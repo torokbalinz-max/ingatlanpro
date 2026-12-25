@@ -259,7 +259,7 @@ class ChatWidget {
         fetch("/api/chat", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ uzenetek: kuldendo, lang: I18n.current, varos: DataManager.currentCity })
+            body: JSON.stringify({ uzenetek: kuldendo, lang: I18n.current, varos: DataManager.helyErtek() })
         })
             .then(r => r.json().then(v => ({ ok: r.ok, status: r.status, v })).catch(() => ({ ok: false, status: r.status, v: {} })))
             .then(({ ok, status, v }) => {

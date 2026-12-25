@@ -211,6 +211,9 @@ class CardsView {
         const admin = AuthManager.resz("ellenorzes");
 
         const kulso = ListingPage.forrasra(i);
+        // Már nem elérhető (levették): halványan, jelölve – a kedvencek és a megnézettek között marad meg
+        const megszunt = !!opts.gone || CardsView.megszunt(i);
+        const latott = typeof Viewed !== "undefined" && Viewed.van(i.id);
         // Térkép: pontos helynél a nagy térkép, kerület / közelítő helynél a körzet; ha semmi, nincs gomb
         const terkep = !!AreaMap.mod(i);
         const korzet = terkep && AreaMap.mod(i) !== "pont";
@@ -227,7 +230,8 @@ class CardsView {
             const nev = Utils.escape(k === "local" ? "IngatlanPro" : Sources.label(k));
             const ikon = `<i class="${k === "local" ? "fa-solid fa-house-flag" : "fa-solid fa-globe"}" aria-hidden="true"></i>`;
             if (!url) return `<span class="ipSrc${k === "local" ? " isLocal" : ""}">${ikon}${nev}</span>`;
-            return `<a class="ipSrc isExt" data-nav href="${Utils.escape(url)}" target="_blank" rel="noopener noreferrer nofollow" title="${Utils.escape(I18n.f("cardExtTitle", { s: Sources.label(k) }))}">${ikon}${nev} <i class="fa-solid fa-arrow-up-right-from-square ipSrcGo" aria-hidden="true"></i></a>`;
+            if (megszunt) return `<span class="ipSrc">${ikon}${nev}</span>`;
+            return `<a class="ipSrc isExt" data-nav data-megnyit="${i.id}" href="${Utils.escape(url)}" target="_blank" rel="noopener noreferrer nofollow" title="${Utils.escape(I18n.f("cardExtTitle", { s: Sources.label(k) }))}">${ikon}${nev} <i class="fa-solid fa-arrow-up-right-from-square ipSrcGo" aria-hidden="true"></i></a>`;
         };
 
         const adatok = CardsView.adatok(i);
@@ -251,12 +255,14 @@ class CardsView {
 
         return `
             <div class="${oszlop}">
-                <article class="listingCard ipCard${szeles ? " ipWide" : ""}${kiemelt ? " isFeatured" : ""}${kulso ? " isExternal" : ""}" data-id="${i.id}"${kulso ? ` title="${Utils.escape(I18n.f("cardExtTitle", { s: Sources.label(fo) }))}"` : ""}>
+                <article class="listingCard ipCard${megszunt ? " isGone" : ""}${latott ? " isViewed" : ""}${szeles ? " ipWide" : ""}${kiemelt ? " isFeatured" : ""}${kulso ? " isExternal" : ""}" data-id="${i.id}"${kulso ? ` title="${Utils.escape(I18n.f("cardExtTitle", { s: Sources.label(fo) }))}"` : ""}>
 
                     <div class="listingThumb ipMedia${kepek.length ? "" : " noPhoto"}" data-tipus="${Utils.escape(i.tipus || "")}">
                         ${CardsView.kepSav(i)}
                         <span class="listingThumbEmpty"><i class="${t.icon}"></i><small>${Utils.escape(reszNev || Types.label(i.tipus))}</small></span>
                         <div class="ipChips">
+                            ${megszunt ? CardsView.megszuntJel() : ""}
+                            ${!megszunt && !latott && Utils.ujHirdetes(i) ? `<span class="ipChip isNew" title="${Utils.escape(I18n.t("prNewHint"))}">${Utils.escape(I18n.t("prNew"))}</span>` : ""}
                             <span class="ipChip"><i class="${t.icon}" aria-hidden="true"></i> ${Utils.escape(Types.label(i.tipus))}</span>
                             <span class="ipChip isDeal">${Utils.escape(Types.ugyletLabel(i.ugylet))}</span>
                             ${kiemelt ? `<span class="ipChip isFeat"><i class="fa-solid fa-star" aria-hidden="true"></i> ${I18n.t("featured")}</span>` : ""}
@@ -265,6 +271,7 @@ class CardsView {
                         </div>
                         <button class="favBtn ipFav ${fav ? "active" : ""}" data-fav="${i.id}" title="${I18n.t("favAdd")}" aria-label="${Utils.escape(I18n.t("favAdd"))}">${fav ? "★" : "☆"}</button>
                         ${kepek.length > 1 ? `<span class="photoCount ipCount" data-count><i class="fa-solid fa-camera"></i> <b>1</b> / ${kepek.length}</span>` : ""}
+                        ${latott ? Viewed.jel(i.id) : ""}
                     </div>
 
                     <div class="ipBody">
@@ -273,6 +280,7 @@ class CardsView {
                             <span class="ipPrice">${Utils.price(i)}</span>
                             ${Utils.arNm(i) ? `<span class="ipPpm">${Utils.eurNm(Utils.arNm(i))}</span>` : ""}
                         </div>
+                        ${megszunt ? "" : Utils.arCsokkenesHtml(i)}
 
                         <h3 class="ipTitle">${Utils.escape(cim)}</h3>
 
@@ -294,7 +302,8 @@ class CardsView {
                         ${nyitasValaszto || (kulso && admin) ? `
                         <div class="ipAdmin">
                             ${nyitasValaszto}
-                            ${kulso && admin ? `<button type="button" class="ipIconBtn" data-lap="${i.id}" title="${Utils.escape(I18n.t("cardAdminPage"))}" aria-label="${Utils.escape(I18n.t("cardAdminPage"))}"><i class="fa-solid fa-file-lines"></i></button>` : ""}
+                            ${kulso && admin ? `<button type="button" class="ipIconBtn" data-lap="${i.id}" title="${Utils.escape(I18n.t("cardAdminPage"))}" aria-label="${Utils.escape(I18n.t("cardAdminPage"))}"><i class="fa-solid fa-file-lines"></i></button>
+                            <button type="button" class="ipIconBtn" data-nincs="${i.id}" title="${Utils.escape(I18n.t("vwAdminGone"))}" aria-label="${Utils.escape(I18n.t("vwAdminGone"))}"><i class="fa-solid fa-link-slash"></i></button>` : ""}
                         </div>` : ""}
 
                         <div class="ipFoot">
@@ -310,6 +319,15 @@ class CardsView {
                 </article>
             </div>`;
 
+    }
+
+    // Már nem elérhető hirdetés (levették a forrásoldalról, vagy a hirdető archiválta)
+    static megszunt(i) {
+        return ["nem_elerheto", "archiv"].includes(i.statusz);
+    }
+
+    static megszuntJel() {
+        return `<span class="ipChip isGoneChip"><i class="fa-solid fa-ban" aria-hidden="true"></i> ${Utils.escape(I18n.t("favGoneChip"))}</span>`;
     }
 
     // A kártyák eseményei (a találati lista és a kezdőlap kiemelt kártyái is ezt használják)
@@ -358,6 +376,12 @@ class CardsView {
                 if (e.target.closest("[data-val]")) {
                     e.stopPropagation();
                     CardsView.valuate(id);
+                    return;
+                }
+
+                if (e.target.closest("[data-nincs]")) {
+                    e.stopPropagation();
+                    Viewed.adminLevesz(CardsView.objektumok.get(id));
                     return;
                 }
 

@@ -108,11 +108,13 @@ class CitySearch {
         const v = typeof CityManager !== "undefined" ? CityManager.varosAdat(ertek) : null;
         const kulcs = CitySearch.norm(ertek).replace(/ /g, "");
         const alias = Object.entries(CitySearch.ALIAS).find(([k]) => CitySearch.norm(k).replace(/ /g, "") === kulcs);
+        // másodlagos név: magyar felületen a román, románul / angolul a magyar
+        const magyar = typeof I18n === "undefined" || I18n.current === "hu";
         return {
-            ro: v && v.nev_ro ? v.nev_ro : null,
+            ro: !magyar && v && !v.anyavaros ? CityManager.magyarNev(ertek) : v && v.nev_ro ? v.nev_ro : null,
             megye: v && v.megye ? v.megye : null,
             db: v && Number.isFinite(Number(v.db)) ? Number(v.db) : null,
-            nevek: [ertek, v && v.nev_ro, v && v.megye, ...(alias ? alias[1] : [])].filter(Boolean)
+            nevek: [ertek, v && v.nev_ro, v && CityManager.magyarNev(ertek), v && v.megye, ...(alias ? alias[1] : [])].filter(Boolean)
         };
     }
 

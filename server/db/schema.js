@@ -1785,6 +1785,49 @@ async function createSchema(db) {
         FOR EACH ROW EXECUTE FUNCTION ingatlan_valtozas_naplo()
     `);
 
+    // ---------- Él-e még a forrásoldalon (2026-12-25; services/elerhetoseg.js) ----------
+    //  utoljara_lattuk:  mikor láttuk utoljára fent (a saját oldalán, vagy a forrásoldal teljes listájában)
+    //  oldal_ellenorzes: mikor néztük meg utoljára a hirdetés saját oldalát
+    //  lista:            melyik teljes listában szerepelt utoljára ("város|típus|ügylet")
+    //  lista_hianyzik:   mióta hiányzik abból a listából
+    //  levetel_ok:       miért került le (atiranyit, 404, nincs_a_listaban, jelzes…) – az adminban látszik
+    for (const oszlop of ["utoljara_lattuk TIMESTAMP", "oldal_ellenorzes TIMESTAMP", "lista TEXT", "lista_hianyzik TIMESTAMP", "levetel_ok TEXT"]) {
+        await db.query(`ALTER TABLE ingatlanok ADD COLUMN IF NOT EXISTS ${oszlop}`);
+    }
+    // Kezdőérték a régi hirdetéseknél: az utolsó sikeres ellenőrzés (a "beragadt" halott hirdetésnél ez régi)
+    await db.query(`UPDATE ingatlanok SET utoljara_lattuk = COALESCE(utolso_ellenorzes, created_at) WHERE utoljara_lattuk IS NULL AND forras_tipus = 'import'`);
+
+    // Városonként kikapcsolható a meglévő hirdetések automatikus ellenőrzése (Admin → Nem elérhető)
+    await db.query(`ALTER TABLE varosok ADD COLUMN IF NOT EXISTS ellenorzes_ki BOOLEAN DEFAULT false`);
+
+    // A látogatók jelzése: „már nincs fent” (egy hirdetést egy látogató egyszer jelezhet).
+    // IP-címet nem tárolunk: vendégnél naponta változó, visszafejthetetlen ujjlenyomat (kulcs).
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS elerhetoseg_jelzesek (
+            ingatlan_id INTEGER NOT NULL REFERENCES ingatlanok(id) ON DELETE CASCADE,
+            kulcs TEXT NOT NULL,
+            user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            created_at TIMESTAMP DEFAULT NOW(),
+            PRIMARY KEY (ingatlan_id, kulcs)
+        )
+    `);
+
+    // ---------- Megnézett ingatlanok, fiókonként (services/megnezett.js) ----------
+    //  (Nem keverendő a megbizas_megtekintesek táblával: az a személyes, helyszíni megtekintés.)
+    //  Csak bejelentkezve; a Fiókomban törölhető, egy év után magától is törlődik.
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS megnezett_ingatlanok (
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            ingatlan_id INTEGER NOT NULL REFERENCES ingatlanok(id) ON DELETE CASCADE,
+            elso TIMESTAMP DEFAULT NOW(),
+            utolso TIMESTAMP DEFAULT NOW(),
+            db INTEGER DEFAULT 1,
+            PRIMARY KEY (user_id, ingatlan_id)
+        )
+    `);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_megnezett_ido ON megnezett_ingatlanok (user_id, utolso DESC)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_megnezett_ingatlan ON megnezett_ingatlanok (ingatlan_id)`);
+
 }
 
 // Kezdő kerületlista: [magyar név, román név, más oldalakon használt nevek]

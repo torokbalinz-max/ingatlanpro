@@ -496,7 +496,7 @@ router.get("/api/irodak/:id/logo", async (req, res) => {
         res.set("Cache-Control", "public, max-age=3600");
         res.send(r.rows[0].logo);
     } catch (err) {
-        res.status(500).end();
+        hiba(res, err);
     }
 });
 
@@ -1157,6 +1157,8 @@ router.patch("/api/irodak/:id/hirdetesek", csakBelepve, async (req, res) => {
                 break;
 
             case "torles":
+                await require("../services/hirdetesTorles").elott((await db.query(`SELECT id FROM ingatlanok ${hol}`, [id, ids])).rows.map(x => x.id))
+                    .catch(e => console.error("Törlés előtt:", e.message));
                 await db.query(`DELETE FROM favorites WHERE property_id IN (SELECT id FROM ingatlanok ${hol})`, [id, ids]);
                 r = await db.query(`DELETE FROM ingatlanok ${hol}`, [id, ids]);
                 break;

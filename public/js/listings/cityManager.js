@@ -11,14 +11,22 @@ class CityManager {
         "Marosvasarhely": "Marosvásárhely"
     };
 
+    // Egy város neve a felület nyelvén: magyarul a magyar neve, románul és angolul a román
+    // (hivatalos) – mint a városrészeknél (keruletLabel) és a megyéknél (megyeNev)
     static displayName(nev) {
-        if (CityManager.DISPLAY[nev]) return CityManager.DISPLAY[nev];
-        // "<város> és környéke": magyarul a saját neve, más nyelven lefordítva
-        const anya = CityManager.parentOf(nev);
-        if (anya && typeof I18n !== "undefined" && I18n.current !== "hu") {
-            return I18n.f("kornyekCityName", { varos: CityManager.displayName(anya) });
+        if (typeof I18n !== "undefined" && I18n.current !== "hu") {
+            // "<város> és környéke": lefordítva
+            const anya = CityManager.parentOf(nev);
+            if (anya) return I18n.f("kornyekCityName", { varos: CityManager.displayName(anya) });
+            const v = CityManager.varosAdat(nev);
+            if (v && v.nev_ro) return v.nev_ro;
         }
-        return nev || "";
+        return CityManager.DISPLAY[nev] || nev || "";
+    }
+
+    // A magyar neve (a városkeresőben másodlagos névként, ha a felület nem magyar)
+    static magyarNev(nev) {
+        return CityManager.DISPLAY[nev] || nev || "";
     }
 
     // ---------- Város és környéke ----------

@@ -69,6 +69,30 @@ class Utils {
     }
 
     // Ár a hirdetés ügylete szerint (kiadónál havidíj)
+
+    // Csökkent-e az ára az elmúlt 60 napban: { regi, szazalek } vagy null (a szerver küldi: ar_regi).
+    // 2% alatt nem számít (árfolyam, kerekítés, két oldal eltérő ára), 45% fölött inkább elírt ár volt.
+    static arCsokkenes(i) {
+        const regi = Number(i && i.ar_regi), ar = Number(i && i.ar);
+        if (!(regi > 0) || !(ar > 0) || i.eladva) return null;
+        const cs = 1 - ar / regi;
+        return cs >= 0.02 && cs <= 0.45 ? { regi, szazalek: Math.max(2, Math.round(cs * 100)) } : null;
+    }
+
+    // "Csökkent az ára: 71 000 € −4%" (a kártyán, a térkép ablakában, az adatlapon)
+    static arCsokkenesHtml(i, osztaly = "ipDrop") {
+        const c = Utils.arCsokkenes(i);
+        if (!c) return "";
+        return `<div class="${osztaly}"><i class="fa-solid fa-arrow-trend-down" aria-hidden="true"></i> ${Utils.escape(I18n.t("prDrop"))} <span><s>${Utils.escape(Utils.eur(c.regi))}</s> <b>−${c.szazalek}%</b></span></div>`;
+    }
+
+    // Az elmúlt 3 napban került fel. Ha a betöltött lista nagy része friss (most olvastuk be a várost),
+    // a jelölés semmit sem mondana – ilyenkor nem tesszük ki (DataManager.init: tulSokUj)
+    static ujHirdetes(i) {
+        const t = i && i.created_at ? new Date(i.created_at).getTime() : 0;
+        return t > 0 && Date.now() - t < 3 * 86400000 && !(typeof DataManager !== "undefined" && DataManager.tulSokUj);
+    }
+
     static price(i) {
         const v = Utils.eur(i.ar);
         return i.ugylet === "kiado" && v !== "-" ? v + I18n.t("perMonth") : v;
@@ -113,6 +137,16 @@ class Utils {
         } catch (e) {
             return "";
         }
+    }
+
+    // Telefonon a menük és a fülek vízszintesen görgethető sávok: az aktuális elem látsszon
+    static aktivLatszik(root) {
+        root.querySelectorAll(".wsNavItem.active, .accFul.active").forEach(a => {
+            const s = a.closest(".wsNav, .accFulek");
+            if (!s || s.scrollWidth <= s.clientWidth) return;
+            const r = a.getBoundingClientRect(), k = s.getBoundingClientRect();
+            s.scrollLeft += r.left - k.left - (k.width - r.width) / 2;
+        });
     }
 
     static ago(date) {

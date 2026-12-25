@@ -88,7 +88,8 @@ router.get("/api/uzenetek/beszelgetes", csakBelepve, async (req, res) => {
             WHERE m.cimzett_id = $1 AND m.felado_id = $2 AND NOT m.olvasva AND ${felt.join(" AND ")}
         `, p);
 
-        const u = await db.query("SELECT id, COALESCE(nev, felhasznalonev) AS nev FROM users WHERE id = $1", [masik]);
+        // A másik nevét csak meglévő beszélgetésben adjuk ki (azonosítót próbálgatva ne lehessen neveket gyűjteni)
+        const u = r.rowCount ? await db.query("SELECT id, COALESCE(nev, felhasznalonev) AS nev FROM users WHERE id = $1", [masik]) : { rows: [] };
 
         res.json({ masik: u.rows[0] || { id: masik, nev: "?" }, uzenetek: r.rows });
 

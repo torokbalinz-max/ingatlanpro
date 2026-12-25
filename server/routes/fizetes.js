@@ -188,7 +188,7 @@ router.post("/api/admin/penzugy/szamlak/:id/hivatalos", csapat.csakResz("penzugy
         if (!(await szamlazo.melyik())) return res.status(400).json({ error: "no_invoicer" });
         res.json(await szamlazo.kiallit(req.params.id));
     } catch (err) {
-        if (err && !err.kod) return res.status(502).json({ error: "invoicer_error", message: err.message });
+        if (err && !err.kod && err.code !== "22P02" && err.code !== "22003") return res.status(502).json({ error: "invoicer_error", message: err.message });
         hiba(res, err);
     }
 });
