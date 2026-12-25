@@ -137,8 +137,9 @@ class HistoryStatistics {
 
             html += `
                 <div class="card histChartCard mb-4">
-                    <div class="card-header"><h5 class="mb-0"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> ${I18n.t("histChartTitle")}</h5></div>
                     <div class="card-body">
+                        <h3 class="sgTitle">${I18n.t("histChartTitle")}</h3>
+                        ${idorend.length > 1 ? `<p class="sgNote">${I18n.t("sgHistoryNote")}</p>` : ""}
                         ${idorend.length > 1
                             ? `<div class="chartBox"><canvas id="histChart" role="img" aria-label="${esc(I18n.t("histChartTitle"))}"></canvas></div>`
                             : `<p class="sectionNote mb-0">${I18n.t("histChartOne")}</p>`}
@@ -147,7 +148,7 @@ class HistoryStatistics {
 
                 <div class="histLayout">
                     <div class="card histListCard">
-                        <div class="card-header"><h5 class="mb-0"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> ${I18n.f("histSaves", { n: lista.length })}</h5></div>
+                        <h3 class="sgTitle histListTitle">${I18n.f("histSaves", { n: lista.length })}</h3>
                         <div class="histList" role="listbox" aria-label="${esc(I18n.t("histTitle"))}">
                             ${lista.map((s, n) => {
                                 const elozo = lista[n + 1];
@@ -187,7 +188,8 @@ class HistoryStatistics {
                     [
                         { label: I18n.t("dashLabelAvgPriceNm"), data: idorend.map(s => Number(s.avg_price_nm) || null), darab: idorend.map(s => Number(s.property_count)), fo: true }
                     ],
-                    Utils.eurNm);
+                    Utils.eurNm,
+                    { kattint: n => valaszt(String(idorend[n].id)) });
             }
 
             const valaszt = id => {
@@ -283,41 +285,35 @@ class HistoryStatistics {
                         ${CurrentStatistics.kpi(I18n.t("statsMedianPrice"), Utils.price({ ar: Number(s.median_price || s.avg_price), ugylet: s.ugylet }),
                             I18n.f("statsAvgSub", { v: Utils.eur(Number(s.avg_price)) }))}
                         ${CurrentStatistics.kpi(I18n.t("dashLabelAvgPriceNm"), Utils.eurNm(Number(s.avg_price_nm)),
-                            `${Utils.num(Number(s.min_price_nm))} – ${Utils.num(Number(s.max_price_nm))} €/m²`)}
+                            `${Utils.num(Number(s.min_price_nm))} - ${Utils.num(Number(s.max_price_nm))} €/m²`)}
                         ${CurrentStatistics.kpi(I18n.t("histAvgArea"), s.avg_nm ? Utils.nm(Math.round(Number(s.avg_nm))) : "–", "")}
-                    </div>
-                    <div class="statGrid">`;
+                    </div>`;
+
+                const kartyak = [];
 
                 [
-                    ["kerulet", "statsByKerulet", "fa-solid fa-map-location-dot"],
-                    ["allapot", "statsByAllapot", "fa-solid fa-screwdriver-wrench"],
-                    ["szobak", "statsByRooms", "fa-solid fa-bed"],
-                    ["emelet", "statsByFloor", "fa-solid fa-building"]
-                ].forEach(([cat, title, icon]) => {
+                    ["kerulet", "statsByKerulet"],
+                    ["allapot", "statsByAllapot"],
+                    ["szobak", "statsByRooms"],
+                    ["emelet", "statsByFloor"]
+                ].forEach(([cat, title]) => {
 
                     const rows = HistoryStatistics.normalizeGroups(data.groups, cat);
                     if (!rows.length) return;
-                    const max = Math.max(...rows.map(r => r.avgArNm || 0)) || 1;
 
-                    html += `
+                    kartyak.push({ m: rows.length, html: `
                         <div class="card categoryCard">
-                            <div class="card-header"><h5 class="mb-0"><i class="${icon}" aria-hidden="true"></i> ${I18n.t(title)}</h5></div>
                             <div class="card-body">
-                                <ul class="histBars">
-                                    ${rows.map(r => `
-                                        <li>
-                                            <span class="hbName">${Utils.escape(r.label)} <small>${r.count}</small></span>
-                                            <span class="hbTrack"><span class="hbBar" style="--w:${Math.round((r.avgArNm || 0) / max * 100)}%"></span></span>
-                                            <span class="hbVal">${Utils.eurNm(r.avgArNm)}</span>
-                                        </li>`).join("")}
-                                </ul>
+                                <h3 class="sgTitle">${I18n.t(title)}</h3>
+                                ${StatGraf.elteres(rows, Number(s.avg_price_nm))}
                             </div>
-                        </div>`;
+                        </div>` });
 
                 });
 
-                html += `</div>`;
+                html += StatGraf.ketOszlop(kartyak);
                 cel.innerHTML = html;
+                StatGraf.kot(cel);
 
             });
 

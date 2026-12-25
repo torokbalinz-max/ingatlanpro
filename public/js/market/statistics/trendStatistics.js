@@ -85,23 +85,23 @@ class TrendStatistics {
         container.innerHTML = `
             <div id="trendFilterBar"></div>
 
-            <div class="card mb-4">
+            <div class="card trendCard mb-4">
                 <div class="card-body">
-                    <div class="row g-3">
-                        <div class="col-sm-6 col-xl-4">
+                    <div class="trendControls">
+                        <div class="tcField">
                             <label class="form-label" for="trendMetric">${I18n.t("trendIndicator")}</label>
                             <select id="trendMetric" class="form-select">
                                 ${TrendStatistics.MUTATOK.map(m => opt(m.id, I18n.t(m.label))).join("")}
                             </select>
                         </div>
-                        <div class="col-sm-6 col-xl-4">
+                        <div class="tcField">
                             <label class="form-label" for="trendSplit">${I18n.t("trSplit")}</label>
                             <select id="trendSplit" class="form-select">
                                 ${opt("", I18n.t("trSplitNone"))}
                                 ${bontasok.map(b => opt(b, TrendStatistics.bontasCim(b))).join("")}
                             </select>
                         </div>
-                        <div class="col-sm-6 col-xl-4" ${szobas ? "" : "hidden"}>
+                        <div class="tcField" ${szobas ? "" : "hidden"}>
                             <label class="form-label" for="trendRooms">${I18n.t("searchSzoba")}</label>
                             <select id="trendRooms" class="form-select">
                                 ${opt("", I18n.t("trRoomsFromSearch"))}
@@ -111,22 +111,29 @@ class TrendStatistics {
                                 ${opt("4", I18n.t("roomsPlusLabel"))}
                             </select>
                         </div>
-                        <div class="col-sm-4 col-xl-4">
+                        <div class="tcField">
                             <label class="form-label" for="trendRes">${I18n.t("trResolution")}</label>
                             <select id="trendRes" class="form-select">
                                 ${opt("honap", I18n.t("trMonthly"))}
                                 ${opt("negyedev", I18n.t("trQuarterly"))}
                             </select>
                         </div>
-                        <div class="col-sm-4 col-xl-4">
+                        <div class="tcField">
                             <label class="form-label" for="trendFrom">${I18n.t("trendFrom")}</label>
                             <input type="month" id="trendFrom" class="form-control" value="${TrendStatistics.honap(elotte)}" max="${TrendStatistics.honap(most)}">
                         </div>
-                        <div class="col-sm-4 col-xl-4">
+                        <div class="tcField">
                             <label class="form-label" for="trendTo">${I18n.t("trendTo")}</label>
                             <input type="month" id="trendTo" class="form-control" value="${TrendStatistics.honap(most)}" max="${TrendStatistics.honap(most)}">
                         </div>
                     </div>
+                    <div id="trendSummary" class="mb-3"></div>
+                    <div class="chartBox tall"><canvas id="trendChart" role="img" aria-label="${Utils.escape(I18n.t("statsTrend"))}"></canvas></div>
+                    <div id="trendDarabBox" class="trendDarab" hidden>
+                        <span>${I18n.t("trMetricCount")}</span>
+                        <div class="chartBox"><canvas id="trendDarab" role="img" aria-label="${Utils.escape(I18n.t("trMetricCount"))}"></canvas></div>
+                    </div>
+                    <div id="trendTable" class="mt-3"></div>
                     <details class="trendHow mt-3">
                         <summary><i class="fa-regular fa-circle-question" aria-hidden="true"></i> ${I18n.t("trHowTitle")}</summary>
                         <ul class="small text-body-secondary mb-0 mt-2">
@@ -141,17 +148,9 @@ class TrendStatistics {
 
             <div class="card mb-4">
                 <div class="card-body">
-                    <div id="trendSummary" class="mb-3"></div>
-                    <div class="chartBox tall"><canvas id="trendChart" role="img" aria-label="${Utils.escape(I18n.t("statsTrend"))}"></canvas></div>
-                    <div id="trendTable" class="mt-3"></div>
-                </div>
-            </div>
-
-            <div class="card mb-4">
-                <div class="card-header"><h5 class="mb-0"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> ${I18n.t("trCompareTitle")}</h5></div>
-                <div class="card-body">
-                    <p class="sectionNote">${I18n.t("trCompareNote")}</p>
-                    <div class="row g-3 align-items-end mb-3">
+                    <h3 class="sgTitle">${I18n.t("trCompareTitle")}</h3>
+                    <p class="sgNote">${I18n.t("trCompareNote")}</p>
+                    <div class="row g-3 align-items-end mb-4">
                         <div class="col-md-5">
                             <label class="form-label">${I18n.t("trPeriodA")}</label>
                             <div class="input-group">
@@ -255,17 +254,24 @@ class TrendStatistics {
             bontas: document.getElementById("trendSplit").value
         });
 
-        document.getElementById("trendSummary").innerHTML = `<span class="text-body-secondary small"><i class="fa-solid fa-spinner fa-spin"></i> ${I18n.t("loading")}</span>`;
+        // Az első betöltésnél váz; szűréskor a régi kép marad halványan, amíg az új megjön
+        const kartya = document.querySelector(".trendCard");
+        if (!TrendStatistics.adat || !document.getElementById("trendSummary").innerHTML) document.getElementById("trendSummary").innerHTML = StatGraf.vaz(64);
+        kartya.classList.add("tolt");
+        const kesz = () => { if (sorszam === TrendStatistics.keres) kartya.classList.remove("tolt"); };
 
         fetch("/api/statistics/piactrend?" + q)
             .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
             .then(d => {
                 if (sorszam !== TrendStatistics.keres) return;
+                kesz();
                 TrendStatistics.adat = d;
                 TrendStatistics.draw();
             })
             .catch(err => {
                 console.error(err);
+                if (sorszam !== TrendStatistics.keres) return;
+                kesz();
                 const s = document.getElementById("trendSummary");
                 if (s) s.innerHTML = `<div class="alert alert-danger mb-0">${I18n.t("alertLoadError")}</div>`;
             });
@@ -299,8 +305,12 @@ class TrendStatistics {
         if (!fo || fo.pontok.every(p => !p.n)) {
             summary.innerHTML = `<div class="alert alert-info mb-0">${I18n.t("trNoData")}</div>`;
             tabla.innerHTML = "";
+            document.getElementById("trendDarabBox").hidden = true;
+            document.getElementById("trendChart").parentElement.hidden = true;
             return;
         }
+
+        document.getElementById("trendChart").parentElement.hidden = false;
 
         // Összegzés: első és utolsó időszak, ahol van adat
         const ervenyes = fo.pontok.map((p, n) => ({ p, n })).filter(x => ertek(x.p) !== null);
@@ -308,12 +318,21 @@ class TrendStatistics {
 
         let html = "";
         if (ervenyes.length >= 2) {
+            const mind = ervenyes.map(x => ({ v: ertek(x.p), n: x.n }));
+            const lent = mind.reduce((a, x) => x.v < a.v ? x : a), fent = mind.reduce((a, x) => x.v > a.v ? x : a);
+            const cimke = x => `${m.fmt(x.v)} <small>${TrendStatistics.idoszakLabel(d.idoszakok[x.n])}</small>`;
             html += `
                 <div class="trendHeadline">
-                    <span class="me-2">${TrendStatistics.idoszakLabel(d.idoszakok[elso.n])}: ${m.fmt(ertek(elso.p))}
-                        <i class="fa-solid fa-arrow-right mx-1" aria-hidden="true"></i>
-                        ${TrendStatistics.idoszakLabel(d.idoszakok[utolso.n])}: <b>${m.fmt(ertek(utolso.p))}</b></span>
-                    ${CompareStatistics.changeBadge(CompareStatistics.change(ertek(elso.p), ertek(utolso.p)))}
+                    <div class="thNow">
+                        <small>${I18n.t(m.label)}, ${TrendStatistics.idoszakLabel(d.idoszakok[utolso.n])}</small>
+                        <b>${m.fmt(ertek(utolso.p))}</b>
+                        <span>${CompareStatistics.changeBadge(CompareStatistics.change(ertek(elso.p), ertek(utolso.p)))}
+                            ${I18n.f("sgSince", { d: TrendStatistics.idoszakLabel(d.idoszakok[elso.n]), v: m.fmt(ertek(elso.p)) })}</span>
+                    </div>
+                    <dl class="thSide">
+                        <div><dt>${I18n.t("sgLow")}</dt><dd>${cimke(lent)}</dd></div>
+                        <div><dt>${I18n.t("sgHigh")}</dt><dd>${cimke(fent)}</dd></div>
+                    </dl>
                 </div>`;
         } else {
             html += `<div class="alert alert-info mb-2">${I18n.t("trNeedTwo")}</div>`;
@@ -334,7 +353,20 @@ class TrendStatistics {
             fo: idx === 0
         }));
 
-        ChartStatistics.multiLine("trendChart", labels, datasets, m.fmt);
+        // A medián €/m² mögött a tipikus sáv (középső 50 %), alatta a hirdetések száma
+        const egyedul = datasets.length === 1;
+        const savos = p => p.n >= 4 && p.p25_nm && p.p75_nm;
+        const sav = egyedul && m.id === "median_nm" && fo.pontok.some(savos) ? {
+            label: I18n.t("trTypicalNm"),
+            also: fo.pontok.map(p => savos(p) ? Math.round(p.p25_nm) : null),
+            felso: fo.pontok.map(p => savos(p) ? Math.round(p.p75_nm) : null)
+        } : null;
+
+        ChartStatistics.multiLine("trendChart", labels, datasets, m.fmt, { sav });
+
+        const darabKell = egyedul && !["n", "uj"].includes(m.id);
+        document.getElementById("trendDarabBox").hidden = !darabKell;
+        if (darabKell) ChartStatistics.oszlopok("trendDarab", labels, fo.pontok.map(p => p.n), I18n.t("trMetricCount"));
 
         // Táblázat (az összes hirdetésre)
         let elozo = null;
@@ -391,13 +423,13 @@ class TrendStatistics {
             return;
         }
 
-        box.innerHTML = `<span class="text-body-secondary small"><i class="fa-solid fa-spinner fa-spin"></i> ${I18n.t("loading")}</span>`;
+        box.innerHTML = StatGraf.vaz(120);
 
         const q = TrendStatistics.params({ aTol: v("cmpATol"), aIg: v("cmpAIg"), bTol: v("cmpBTol"), bIg: v("cmpBIg") });
 
         fetch("/api/statistics/osszevetes?" + q)
             .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-            .then(d => { box.innerHTML = TrendStatistics.renderCompare(d); })
+            .then(d => { box.innerHTML = TrendStatistics.renderCompare(d); StatGraf.kot(box); })
             .catch(err => {
                 console.error(err);
                 box.innerHTML = `<div class="alert alert-danger mb-0">${I18n.t("alertLoadError")}</div>`;
@@ -417,29 +449,14 @@ class TrendStatistics {
 
         if (!d.a.n && !d.b.n) return `<div class="alert alert-info mb-0">${I18n.t("trNoData")}</div>`;
 
-        const kartya = (label, x, y, fmt) => `
-            <div class="col-sm-6 col-xxl-3">
-                <div class="compareCard">
-                    <small>${label}</small>
-                    <div class="compareValues">
-                        <span>${fmt(x)}</span>
-                        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-                        <b>${fmt(y)}</b>
-                    </div>
-                    ${CompareStatistics.changeBadge(CompareStatistics.change(x, y))}
-                </div>
-            </div>`;
-
-        let html = `
-            <div class="small text-body-secondary mb-2"><b>A</b>: ${Utils.escape(A)} &nbsp;·&nbsp; <b>B</b>: ${Utils.escape(B)}</div>
-            <div class="row g-3 mb-3">
-                ${kartya(I18n.t("dashLabelCount"), d.a.n, d.b.n, x => Utils.num(x))}
-                ${kartya(I18n.t("trMetricMedianNm"), d.a.median_nm, d.b.median_nm, Utils.eurNm)}
-                ${kartya(I18n.t("trMetricAvgNm"), d.a.atlag_nm, d.b.atlag_nm, Utils.eurNm)}
-                ${kartya(I18n.t("trMetricMedianPrice"), d.a.median_ar, d.b.median_ar, Utils.eur)}
-            </div>
+        let html = StatGraf.parok([
+            { label: I18n.t("dashLabelCount"), a: d.a.n, b: d.b.n, fmt: x => Utils.num(x) },
+            { label: I18n.t("trMetricMedianNm"), a: d.a.median_nm, b: d.b.median_nm, fmt: Utils.eurNm },
+            { label: I18n.t("trMetricAvgNm"), a: d.a.atlag_nm, b: d.b.atlag_nm, fmt: Utils.eurNm },
+            { label: I18n.t("trMetricMedianPrice"), a: d.a.median_ar, b: d.b.median_ar, fmt: Utils.eur }
+        ]) + `
             <div class="trendSameBox mb-4">
-                <b><i class="fa-solid fa-tags" aria-hidden="true"></i> ${I18n.t("trSameTitle")}</b>
+                <b>${I18n.t("trSameTitle")}</b>
                 <div>${TrendStatistics.azonosSzoveg(d.azonos)}</div>
                 <div class="small text-body-secondary">${I18n.t("trSameNote")}</div>
             </div>`;
@@ -448,7 +465,9 @@ class TrendStatistics {
             html += `<div class="alert alert-warning">${I18n.t("trFewWarning")}</div>`;
         }
 
-        html += `<details class="statMore"><summary><i class="fa-solid fa-table" aria-hidden="true"></i> ${I18n.t("trBreakdowns")}</summary>`;
+        html += `<h4 class="sgTitle">${I18n.t("trBreakdowns")}</h4><p class="sgNote">${I18n.t("sgPairNote")}</p>`;
+
+        const reszek = [];
 
         Object.entries(d.bontasok).forEach(([cat, sorok]) => {
 
@@ -458,37 +477,21 @@ class TrendStatistics {
             if (cat === "szobak" || cat === "emelet") rend.sort((x, y) => (x.kulcs === "?" ? 99 : Number(x.kulcs)) - (y.kulcs === "?" ? 99 : Number(y.kulcs)));
             if (cat === "allapot") rend.sort((x, y) => Utils.allapotRank(x.kulcs) - Utils.allapotRank(y.kulcs));
 
-            html += `
-                <h6 class="mt-3">${TrendStatistics.bontasCim(cat)}</h6>
-                <div class="table-responsive">
-                    <table class="table table-sm statTable align-middle">
-                        <thead>
-                            <tr>
-                                <th>${I18n.t("statsColCategory")}</th>
-                                <th class="text-end">A · €/m²</th>
-                                <th class="text-end">B · €/m²</th>
-                                <th class="text-end">${I18n.t("compareChange")}</th>
-                                <th class="text-end">${I18n.t("trCountAB")}</th>
-                                <th class="text-end d-none d-md-table-cell">${I18n.t("trSameShort")}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${rend.map(r => `
-                                <tr>
-                                    <td>${Utils.escape(TrendStatistics.kulcsLabel(cat, r.kulcs))}</td>
-                                    <td class="text-end">${r.a.n ? Utils.eurNm(r.a.median_nm) : "-"}</td>
-                                    <td class="text-end fw-semibold">${r.b.n ? Utils.eurNm(r.b.median_nm) : "-"}</td>
-                                    <td class="text-end">${CompareStatistics.changeBadge(r.a.n && r.b.n ? CompareStatistics.change(r.a.median_nm, r.b.median_nm) : null)}</td>
-                                    <td class="text-end text-nowrap">${r.a.n} / ${r.b.n}</td>
-                                    <td class="text-end d-none d-md-table-cell">${r.azonos && r.azonos.n ? CompareStatistics.changeBadge(r.azonos.atlag) : "-"}</td>
-                                </tr>`).join("")}
-                        </tbody>
-                    </table>
-                </div>`;
+            reszek.push({ m: rend.length, html: `
+                <div>
+                    <h5 class="sgSub">${TrendStatistics.bontasCim(cat)}</h5>
+                    ${StatGraf.valtozas(rend.map(r => ({
+                        label: TrendStatistics.kulcsLabel(cat, r.kulcs),
+                        a: r.a.n ? r.a.median_nm : null,
+                        b: r.b.n ? r.b.median_nm : null,
+                        info: I18n.f("sgPairCount", { a: r.a.n, b: r.b.n }),
+                        azonos: r.azonos && r.azonos.n ? r.azonos.atlag : null
+                    })), A, B)}
+                </div>` });
 
         });
 
-        html += `</details>`;
+        html += StatGraf.ketOszlop(reszek);
 
         return html;
 

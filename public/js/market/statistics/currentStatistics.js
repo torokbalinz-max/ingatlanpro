@@ -162,28 +162,20 @@ class CurrentStatistics {
             return;
         }
 
-        const kategoriak = CurrentStatistics.kategoriak(FilterManager.tipus);
-        const csoportok = {};
+        html += CurrentStatistics.renderKepek(lista);
 
-        html += `<div class="statGrid">`;
-
-        kategoriak.forEach(cat => {
-            csoportok[cat.id] = CurrentStatistics.group(lista, cat);
-            html += CurrentStatistics.renderCategory(cat, csoportok[cat.id], lista);
-        });
-
-        html += `</div>`;
-
-        html += CurrentStatistics.renderBestValue(lista);
+        html += StatGraf.ketOszlop([
+            ...CurrentStatistics.kategoriak(FilterManager.tipus).map(cat => {
+                const rows = CurrentStatistics.group(lista, cat);
+                return { html: CurrentStatistics.renderCategory(cat, rows, lista), m: rows.length };
+            }),
+            { html: CurrentStatistics.renderBestValue(lista), m: 6 }
+        ]);
 
         container.innerHTML = html;
 
-        kategoriak.forEach(cat => {
-            const rows = csoportok[cat.id];
-            if (rows.length > 1) {
-                ChartStatistics.bar("chart_" + cat.id, rows.slice(0, 10), { single: true });
-            }
-        });
+        CurrentStatistics.rajzol(lista);
+        StatGraf.kot(container);
 
         container.querySelectorAll("[data-open-listing]").forEach(a => {
             a.onclick = e => { e.preventDefault(); ListingPage.open(Number(a.dataset.openListing)); };
@@ -212,12 +204,13 @@ class CurrentStatistics {
 
     }
 
-    static kpi(label, value, note) {
+    static kpi(label, value, note, rajz = "") {
 
         return `
             <div class="statKpi">
                 <small>${label}</small>
                 <b>${value}</b>
+                ${rajz}
                 ${note ? `<span>${note}</span>` : ""}
             </div>`;
 
@@ -237,10 +230,41 @@ class CurrentStatistics {
                     I18n.f("statsAvgSub", { v: Utils.eur(Utils.avg(arak)) }))}
                 ${CurrentStatistics.kpi(I18n.t("dashLabelAvgPriceNm"), Utils.eurNm(Utils.avg(arNmek)),
                     I18n.f("statsMedianSub", { v: Utils.eurNm(Utils.median(arNmek)) }))}
-                ${CurrentStatistics.kpi(I18n.t("kpiTypicalRange"), `${Utils.eur(q(0.25))} – ${Utils.eur(q(0.75))}`,
-                    I18n.t("statsTypicalSub"))}
+                ${CurrentStatistics.kpi(I18n.t("kpiTypicalRange"), `<span class="text-nowrap">${Utils.eur(q(0.25))} -</span> <span class="text-nowrap">${Utils.eur(q(0.75))}</span>`,
+                    I18n.t("statsTypicalSub"), StatGraf.sav(arak))}
             </div>`;
 
+    }
+
+    // Két grafikon a fő számok alatt: az €/m² eloszlása, és ár az alapterület szerint
+    static renderKepek(lista) {
+
+        const hist = StatGraf.eloszlas(lista.map(Utils.arNm));
+        if (!hist) return "";
+
+        return `
+            <div class="statKepek mb-4">
+                <div class="card">
+                    <div class="card-body">
+                        <h3 class="sgTitle">${I18n.t("sgHistTitle")}</h3>
+                        <p class="sgNote">${I18n.t("sgHistNote")}</p>
+                        ${hist}
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-body">
+                        <h3 class="sgTitle">${I18n.t("sgDotsTitle")}</h3>
+                        <p class="sgNote">${I18n.t("sgDotsNote")}</p>
+                        <div class="chartBox sgDotsBox"><canvas id="statPontok" role="img" aria-label="${Utils.escape(I18n.t("sgDotsTitle"))}"></canvas></div>
+                        <div class="sgKey"><span><i class="sgDot"></i>${I18n.t("sgDotsOne")}</span><span><i class="sgStroke"></i>${I18n.t("trMetricMedianNm")}</span></div>
+                    </div>
+                </div>
+            </div>`;
+
+    }
+
+    static rajzol(lista) {
+        ChartStatistics.pontok("statPontok", lista, Utils.median(lista.map(Utils.arNm)), i => ListingPage.open(i.id));
     }
 
     // A legalacsonyabb négyzetméterárú hirdetések a szűrésben
@@ -251,16 +275,26 @@ class CurrentStatistics {
 
         if (lista.length < 4) return "";
 
+        const kep = i => {
+            const src = Utils.photoUrl(i);
+            return src
+                ? `<img class="bestPic" src="${Utils.escape(src)}" alt="" loading="lazy" decoding="async">`
+                : `<span class="bestPic" aria-hidden="true"><i class="${(Types.get(i.tipus) || {}).icon || "fa-solid fa-building"}"></i></span>`;
+        };
+
         return `
-            <div class="card mb-4">
-                <div class="card-header"><h5 class="mb-0"><i class="fa-solid fa-arrow-trend-down" aria-hidden="true"></i> ${I18n.t("statsBestValue")}</h5></div>
-                <div class="list-group list-group-flush">
-                    ${top.map(i => `
-                        <a href="#listing/${i.id}" class="list-group-item list-group-item-action bestRow" data-open-listing="${i.id}">
-                            <span class="bestTitle">${Utils.escape(i.cim || Types.label(i.tipus))}<small>${Utils.escape(CityManager.helyLabel(i))}${i.nm ? " · " + Utils.nm(i.nm) : ""}</small></span>
-                            <span class="text-end text-nowrap"><b>${Utils.eurNm(Utils.arNm(i))}</b><small>${Utils.price(i)}</small></span>
-                            ${CurrentStatistics.diffBadge(Utils.arNm(i), atlag)}
-                        </a>`).join("")}
+            <div class="card categoryCard">
+                <div class="card-body">
+                    <h3 class="sgTitle">${I18n.t("statsBestValue")}</h3>
+                    <div class="bestList">
+                        ${top.map(i => `
+                            <a href="#listing/${i.id}" class="bestRow" data-open-listing="${i.id}">
+                                ${kep(i)}
+                                <span class="bestTitle">${Utils.escape(i.cim || Types.label(i.tipus))}<small>${Utils.escape(CityManager.helyLabel(i))}${i.nm ? ", " + Utils.nm(i.nm) : ""}</small></span>
+                                <span class="sgVal"><b>${Utils.eurNm(Utils.arNm(i))}</b><small>${Utils.price(i)}</small></span>
+                                ${CurrentStatistics.diffBadge(Utils.arNm(i), atlag)}
+                            </a>`).join("")}
+                    </div>
                 </div>
             </div>`;
 
@@ -273,7 +307,7 @@ class CurrentStatistics {
         const d = (ertek / atlag - 1) * 100;
         const cls = d > 5 ? "above" : d < -5 ? "below" : "average";
 
-        return `<span class="diffBadge ${cls}">${Utils.pct(d, 0)}</span>`;
+        return `<span class="diffBadge ${cls}">${Math.abs(d) < 0.5 ? "0 %" : Utils.pct(d, 0)}</span>`;
 
     }
 
@@ -281,43 +315,11 @@ class CurrentStatistics {
 
         const atlag = Utils.avg(lista.map(Utils.arNm));
 
-        const tabla = `
-            <div class="table-responsive">
-                <table class="table statTable align-middle mb-0">
-                    <thead>
-                        <tr>
-                            <th>${I18n.t("statsColCategory")}</th>
-                            <th class="text-end">${I18n.t("statsColCount")}</th>
-                            <th class="text-end">${I18n.t("statsColAvgPrice")}</th>
-                            <th class="text-end">€/m²</th>
-                            <th class="text-end"><span class="visually-hidden">${I18n.t("statsColVsAvg")}</span></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${rows.map(r => `
-                            <tr>
-                                <td>${Utils.escape(r.label)}</td>
-                                <td class="text-end">${r.count}</td>
-                                <td class="text-end">${Utils.eur(r.avgAr)}</td>
-                                <td class="text-end fw-semibold">${Utils.eurNm(r.avgArNm)}</td>
-                                <td class="text-end">${CurrentStatistics.diffBadge(r.avgArNm, atlag)}</td>
-                            </tr>`).join("")}
-                    </tbody>
-                </table>
-            </div>`;
-
-        const grafikon = rows.length > 1
-            ? `<div class="chartBox small mb-3"><canvas id="chart_${cat.id}" role="img" aria-label="${Utils.escape(I18n.t(cat.title))}"></canvas></div>`
-            : "";
-
         return `
             <div class="card categoryCard">
-                <div class="card-header">
-                    <h5 class="mb-0"><i class="${cat.icon}" aria-hidden="true"></i> ${I18n.t(cat.title)}</h5>
-                </div>
                 <div class="card-body">
-                    ${grafikon}
-                    ${tabla}
+                    <div class="sgHead"><h3 class="sgTitle">${I18n.t(cat.title)}</h3><span>${I18n.f("statsAvgSub", { v: Utils.eurNm(atlag) })}</span></div>
+                    ${StatGraf.elteres(rows, atlag)}
                 </div>
             </div>`;
 
