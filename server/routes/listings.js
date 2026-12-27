@@ -675,6 +675,9 @@ router.put("/api/ingatlanok/:id", csakBelepve, async (req, res) => {
 
         await client.query("COMMIT");
 
+        // Eladva: a munkaterületen a tulajdonos ügye lezárul, az elfogadott ajánlatú vevő sikeres
+        if (d.eladva && !elozo.eladva && elozo.iroda_id) await require("../services/crmTeendo").eladva([id], req.user ? req.user.id : null);
+
         res.json({ siker: true, hianyzo, problemak: q.problemak, ellenorzott: q.ellenorzott, statusz, varos: d.varos, athelyezve, telepules: d.telepules });
 
     } catch (err) {

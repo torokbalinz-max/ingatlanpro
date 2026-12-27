@@ -60,7 +60,7 @@ class DocPortal {
                             <h2 class="h6 text-uppercase text-body-secondary">${I18n.t("dcFor_" + c.k)}</h2>
                             ${c.l.map(i => `
                                 <div class="ptRow st-${esc(i.statusz)}">
-                                    <i class="${CrmDocs.ikon(i.statusz)} crmDocIcon" aria-hidden="true"></i>
+                                    <i class="${CrmDocs.ikonSzines(i.statusz)} crmDocIcon" aria-hidden="true"></i>
                                     <div class="flex-fill min-w-0">
                                         <div class="fw-semibold">${CrmDocs.nev(i)} <span class="badge text-bg-light fw-normal">${I18n.t("ptSt_" + i.statusz)}</span></div>
                                         ${CrmDocs.sugo(i) ? `<div class="small text-body-secondary">${CrmDocs.sugo(i)}</div>` : ""}

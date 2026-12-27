@@ -1,6 +1,6 @@
 // ============================================================
 //  Szövegek: megtekintés-kérés (js/offers/viewings.js), CRM → Kérések
-//  (js/crm/crmRequests.js), a „hívom” jelzés és az értesítések
+//  (js/crm/crmMa.js), a „hívom” jelzés és az értesítések
 // ============================================================
 
 (() => {

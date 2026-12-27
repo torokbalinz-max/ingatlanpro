@@ -143,11 +143,7 @@
 /* Munkaterületem */
 .wsHead { margin-bottom: 1rem; }
 .wsHead h2 { font-size: 1.5rem; }
-.wsShortcuts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; }
-.wsShortcut { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.9rem 1rem; border: 1px solid var(--ip-border); border-radius: 12px; background: var(--ip-surface); color: var(--ip-text); text-decoration: none; box-shadow: var(--ip-shadow); }
-.wsShortcut i { font-size: 1.3rem; color: var(--ip-accent); }
-.wsShortcut small { color: var(--ip-muted); }
-.wsShortcut:hover { border-color: var(--ip-accent); }
+
 .wsListings { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 0.75rem; }
 .wsListing { display: flex; gap: 0.75rem; border: 1px solid var(--ip-border); border-radius: 12px; padding: 0.6rem; background: var(--ip-surface); }
 .wsThumb { flex: 0 0 96px; height: 96px; border-radius: 9px; overflow: hidden; background: var(--ip-bg); display: grid; place-items: center; color: var(--ip-muted); font-size: 1.5rem; }

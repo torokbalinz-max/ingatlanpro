@@ -265,11 +265,23 @@ const HELP_LEAD = {
                     "Jóváhagyás után jelenik meg a listában és a hirdetéseken. Addig is dolgozhatsz benne."
                 ] },
                 { h: "A munkaterület", ul: [
-                    "<b>Ma</b>: teendők, új megkeresések, és gyorskereső hívás közbenre (telefonszám vagy IP-kód).",
-                    "<b>Ügyfelek</b>: vevők és eladók saját oldallal, az eladás lépéseivel és az ajánlatokkal.",
-                    "<b>Ingatlanok</b>: mindegyiknél látszik az eladó, a vevők és a következő lépés. Táblázatban tömegesen is kezelhetők.",
-                    "<b>Naptár</b>: megtekintések, találkozók, felmérések, feladatok. Itt állítod be a foglalható idősávokat is.",
+                    "<b>Ma</b>: ki vár válaszra, mi a teendőd, és mi a mai program. A kérésekre és az ajánlatokra helyben válaszolhatsz.",
+                    "<b>Vevők</b>: ki mit keres, hol tart, és mi vele a következő lépés.",
+                    "<b>Eladók</b>: melyik eladás hol tart, és hányan érdeklődnek.",
+                    "<b>Ingatlanok</b>: ingatlanonként az érdeklődők, a megtekintések és az ajánlatok. A Kezelés fülön mappák, és több hirdetés egyszerre.",
+                    "<b>Naptár</b>: időpontok és feladatok hétről hétre. Itt állítod be a foglalható idősávokat is.",
                     "<b>Iroda</b>: csapat, az iroda adatai és a csomag."
+                ] },
+                { h: "Egy ügyfél, lépésről lépésre", steps: [
+                    "<b>Új</b> gomb: vedd fel a vevőt vagy az eladót. Elég egy név és egy telefonszám.",
+                    "A lapja tetején mindig ott a <b>következő lépés</b>, mellette a gomb hozzá.",
+                    "Hívás után a <b>Mi történt?</b> mezőbe írd be pár szóban, és koppints rá, mikor keresed újra.",
+                    "Megtekintés után egy koppintás, hogy érdekli-e. Ha ajánlat jön, az eladás magától a következő lépésre vált."
+                ] },
+                { h: "Jó, ha tudod", ul: [
+                    "A nagyító (számítógépen <b>Ctrl+K</b>) név, telefonszám, cím vagy IP-kód szerint keres, hívás közben is.",
+                    "Az ügyfél lapján iratlistát indíthatsz, és küldhetsz neki egy titkos linket: ott látja, mi hiányzik, és fel is töltheti.",
+                    "Vevőnél az <b>Ezeket még ajánlhatod neki</b> rész mutatja, melyik ingatlanod illik ahhoz, amit keres."
                 ] },
                 { h: "Csapat", ul: [
                     "A vezető név, telefon és e-mail megadásával vesz fel ügynököt, és dönthet arról, kap-e belépést.",
@@ -539,11 +551,23 @@ const HELP_LEAD = {
                     "După aprobare apare în listă și pe anunțuri. Până atunci poți deja lucra."
                 ] },
                 { h: "Spațiul de lucru", ul: [
-                    "<b>Azi</b>: ce ai de făcut, solicitări noi și căutare rapidă în timpul unui apel (număr de telefon sau cod IP).",
-                    "<b>Clienți</b>: cumpărători și vânzători cu pagină proprie, pașii vânzării și ofertele.",
-                    "<b>Proprietăți</b>: la fiecare vezi vânzătorul, cumpărătorii și pasul următor. În tabel le poți administra în bloc.",
-                    "<b>Calendar</b>: vizionări, întâlniri, evaluări la fața locului, sarcini. Tot aici setezi intervalele care pot fi rezervate.",
+                    "<b>Azi</b>: cine așteaptă răspuns, ce ai de făcut și programul zilei. La solicitări și oferte răspunzi direct de aici.",
+                    "<b>Cumpărători</b>: cine ce caută, unde a ajuns și care e pasul următor.",
+                    "<b>Vânzători</b>: unde a ajuns fiecare vânzare și câți sunt interesați.",
+                    "<b>Proprietăți</b>: la fiecare, persoanele interesate, vizionările și ofertele. La Administrare ai dosare și poți modifica mai multe anunțuri deodată.",
+                    "<b>Calendar</b>: programări și sarcini, săptămână de săptămână. Tot aici setezi intervalele care pot fi rezervate.",
                     "<b>Agenție</b>: echipa, datele agenției și pachetul."
+                ] },
+                { h: "Un client, pas cu pas", steps: [
+                    "Butonul <b>Adaugă</b>: introdu cumpărătorul sau vânzătorul. Ajung un nume și un număr de telefon.",
+                    "Sus pe pagina lui e mereu <b>pasul următor</b>, cu butonul potrivit lângă el.",
+                    "După un apel scrie câteva cuvinte la <b>Ce s-a întâmplat?</b> și alege când îl cauți din nou.",
+                    "După vizionare, un singur clic: îl interesează sau nu. Când vine o ofertă, vânzarea trece singură la pasul următor."
+                ] },
+                { h: "Bine de știut", ul: [
+                    "Lupa (pe calculator <b>Ctrl+K</b>) caută după nume, telefon, adresă sau cod IP, chiar și în timpul unui apel.",
+                    "Pe pagina clientului poți porni o listă de acte și îi poți trimite un link secret: vede ce lipsește și poate încărca singur.",
+                    "La cumpărători, partea <b>Îi mai poți propune</b> arată care dintre proprietățile tale se potrivesc cu ce caută."
                 ] },
                 { h: "Echipa", ul: [
                     "Conducătorul adaugă un agent cu nume, telefon și e-mail și hotărăște dacă primește acces.",
@@ -813,11 +837,23 @@ const HELP_LEAD = {
                     "Once approved it shows in the directory and on listings. You can start working in it before that."
                 ] },
                 { h: "The workspace", ul: [
-                    "<b>Today</b>: to-dos, new enquiries, and quick search during a call (phone number or IP code).",
-                    "<b>Clients</b>: buyers and sellers with their own page, the steps of the sale and the offers.",
-                    "<b>Properties</b>: each shows the seller, the buyers and the next step. In the table you can manage many at once.",
-                    "<b>Calendar</b>: viewings, meetings, surveys, tasks. You also set the bookable times here.",
+                    "<b>Today</b>: who is waiting for a reply, what you have to do, and today's schedule. You can answer enquiries and offers right there.",
+                    "<b>Buyers</b>: what each one wants, where they stand and what comes next.",
+                    "<b>Sellers</b>: where each sale stands and how many people are interested.",
+                    "<b>Properties</b>: the interested buyers, viewings and offers for each one. Under Manage you have folders and can change several listings at once.",
+                    "<b>Calendar</b>: appointments and tasks, week by week. You also set the bookable times here.",
                     "<b>Agency</b>: team, agency details and plan."
+                ] },
+                { h: "One client, step by step", steps: [
+                    "The <b>New</b> button: add the buyer or the seller. A name and a phone number are enough.",
+                    "The <b>next step</b> is always at the top of their page, with the right button next to it.",
+                    "After a call, write a few words under <b>What happened?</b> and tap when you will contact them again.",
+                    "After a viewing, one tap records whether they are interested. When an offer arrives, the sale moves to the next step by itself."
+                ] },
+                { h: "Good to know", ul: [
+                    "The magnifier (<b>Ctrl+K</b> on a computer) searches by name, phone, address or IP code, even during a call.",
+                    "On a client's page you can start a document list and send them a secret link: they see what is missing and can upload it.",
+                    "For buyers, <b>You could also offer</b> shows which of your properties match what they are looking for."
                 ] },
                 { h: "Team", ul: [
                     "The manager adds an agent by name, phone and email, and decides whether they can sign in.",

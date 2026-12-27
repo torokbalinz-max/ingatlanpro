@@ -83,3 +83,6 @@ class TesztSav {
     }
 
 }
+
+// Nyelvváltáskor a sáv felirata is a választott nyelven
+if (typeof I18n !== "undefined" && I18n.onChange) I18n.onChange(() => { if (TesztSav.adat) TesztSav.mutat(TesztSav.adat); });

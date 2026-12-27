@@ -37,6 +37,9 @@ const MINDIG_NYITOTT = [/^\/api\/me$/, /^\/api\/config$/, /^\/api\/auth\//,
     // AI asszisztens (csevegő): vendégként is – korlátozva (services/chatbot.js); privát
     // módban (NYILVANOS=0) a route maga kér belépést
     /^\/api\/chat$/,
+    // Ügyfélportál: az ügyfél a titkos linkkel (belépés nélkül) látja és tölti fel az iratait – a jogot
+    // maga a 64 jegyű kód adja (services/crmIratok.js: portalUgyfel; fájltípus- és méretkorláttal)
+    /^\/api\/crm-portal\/[a-f0-9]{64}(\/(irat|fajl)\/\d+)?$/,
     // Az eredeti hirdetés megnyitása (él-e még) és a „már nincs fent” jelzés: vendégként is,
     // korlátozva; privát módban a route maga kér belépést (routes/megnezett.js)
     /^\/api\/ingatlanok\/\d+\/(megnyitas|jelzes)$/];

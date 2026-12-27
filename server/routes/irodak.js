@@ -1149,7 +1149,9 @@ router.patch("/api/irodak/:id/hirdetesek", csakBelepve, async (req, res) => {
             }
 
             case "eladva":
-                r = await db.query(`UPDATE ingatlanok SET eladva = true, updated_at = NOW() ${hol}`, [id, ids]);
+                r = await db.query(`UPDATE ingatlanok SET eladva = true, updated_at = NOW() ${hol} RETURNING id`, [id, ids]);
+                // a munkaterületen a tulajdonos ügye lezárul, az elfogadott ajánlatú vevő sikeres
+                await require("../services/crmTeendo").eladva(r.rows.map(x => x.id), req.user.id);
                 break;
 
             case "nem_eladva":

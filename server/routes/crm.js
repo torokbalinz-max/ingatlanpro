@@ -26,7 +26,9 @@ const vp = fn => async (req, res) => {
 
 const B = "/api/crm/:ter";
 
-router.get(`${B}/attekintes`, vp(ctx => crm.attekintes(ctx)));
+// a Ma oldal (minden egy kérésből) és a menü számai
+router.get(`${B}/ma`, vp(ctx => crm.ma(ctx)));
+router.get(`${B}/szamok`, vp(ctx => crm.szamok(ctx)));
 router.get(`${B}/tagok`, vp(async ctx => ({ tagok: await crm.tagok(ctx), en: ctx.userId, vezeto: ctx.vezeto })));
 
 router.get(`${B}/ugyfelek`, vp((ctx, req) => crm.ugyfelLista(ctx, req.query)));
@@ -39,6 +41,7 @@ router.delete(`${B}/ugyfelek/:id`, vp((ctx, req) => crm.ugyfelTorol(ctx, req.par
 // az eladó ügyének lépései, a megegyezés feltételei, hol van meghirdetve
 router.put(`${B}/ugyfelek/:id/folyamat`, vp((ctx, req) => crm.folyamatMent(ctx, req.params.id, req.body || {})));
 router.post(`${B}/ugyfelek/:id/tevekenyseg`, vp((ctx, req) => crm.tevekenyseg(ctx, req.params.id, req.body || {})));
+router.post(`${B}/ugyfelek/:id/rogzit`, vp((ctx, req) => crm.rogzit(ctx, req.params.id, req.body || {})));
 router.delete(`${B}/ugyfelek/:id/tevekenyseg/:tid`, vp((ctx, req) => crm.tevekenysegTorol(ctx, req.params.id, req.params.tid)));
 router.post(`${B}/ugyfelek/:id/ingatlan`, vp((ctx, req) => crm.ingatlanKapcsol(ctx, req.params.id, req.body || {})));
 router.delete(`${B}/ugyfelek/:id/ingatlan/:iid`, vp((ctx, req) => crm.ingatlanLevesz(ctx, req.params.id, req.params.iid)));
@@ -48,10 +51,12 @@ router.get(`${B}/ingatlan-kereso`, vp((ctx, req) => crm.ingatlanKeres(ctx, req.q
 router.get(`${B}/feladatok`, vp((ctx, req) => crm.feladatLista(ctx, req.query)));
 router.post(`${B}/feladatok`, vp((ctx, req) => crm.feladatMent(ctx, null, req.body || {})));
 router.put(`${B}/feladatok/:id`, vp((ctx, req) => crm.feladatMent(ctx, req.params.id, req.body || {})));
+router.patch(`${B}/feladatok/:id`, vp((ctx, req) => crm.feladatHalaszt(ctx, req.params.id, req.body || {})));
 router.post(`${B}/feladatok/:id/kesz`, vp((ctx, req) => crm.feladatKesz(ctx, req.params.id, (req.body || {}).kesz !== false, (req.body || {}).jegyzet)));
 router.delete(`${B}/feladatok/:id`, vp((ctx, req) => crm.feladatTorol(ctx, req.params.id)));
 
 router.get(`${B}/beerkezo`, vp(ctx => crm.beerkezo(ctx)));
+router.get(`${B}/iratok-bekuldve`, vp(ctx => crm.bekuldottIratok(ctx)));
 router.post(`${B}/beerkezo/felvesz`, vp((ctx, req) => crm.beerkezoFelvesz(ctx, req.body || {})));
 router.post(`${B}/beerkezo/elvet`, vp((ctx, req) => crm.beerkezoElvet(ctx, req.body || {})));
 

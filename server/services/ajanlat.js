@@ -22,6 +22,7 @@
 
 const db = require("../db/database");
 const { normLink } = require("./listing");
+const { eladasLep } = require("./crmTeendo");
 
 const STATUSZOK = ["uj", "megnezve", "elfogadva", "elutasitva", "ellenajanlat", "visszavonva"];
 const FINANSZ = ["keszpenz", "hitel", "vegyes"];
@@ -196,6 +197,7 @@ async function tesz(user, b) {
         if (h) await db.query(`
             INSERT INTO crm_ugyfel_ingatlan (ugyfel_id, ingatlan_id, szerep, allapot) VALUES ($1,$2,'erdeklodik','ajanlat')
             ON CONFLICT (ugyfel_id, ingatlan_id) DO UPDATE SET allapot = 'ajanlat'`, [crmId, h.id]);
+        if (h) await eladasLep({ ingatlanId: h.id }, "ajanlat");
     }
 
     // Értesítés: az iroda vezetői + a hirdetés ügynöke; magánhirdetésnél a tulajdonos
@@ -206,7 +208,7 @@ async function tesz(user, b) {
                 SELECT user_id FROM iroda_tagok WHERE iroda_id = $1 AND szerep = 'vezeto' AND COALESCE(statusz,'aktiv') = 'aktiv'
                 UNION SELECT c.felelos_id FROM crm_ugyfelek c WHERE c.id = $2 AND c.felelos_id IS NOT NULL
             ) x`, [irodaId, crmId]);
-        for (const k of kik.rows) await ertesit(k.user_id, adat, `#iroda/${irodaId}:crm`);
+        for (const k of kik.rows) await ertesit(k.user_id, adat, `#iroda/${irodaId}:ajanlatok`);
     } else if (cimzettId) {
         await ertesit(cimzettId, adat, "#fiok/ajanlatok");
     }
@@ -219,7 +221,7 @@ function publikus(a) {
 }
 
 const LISTA_SELECT = `
-    SELECT a.*, i.cim AS ingatlan_cim, i.ar AS ingatlan_ar, i.tipus AS ingatlan_tipus, i.ugylet AS ingatlan_ugylet, i.kulso_kepek, i.statusz AS ingatlan_statusz,
+    SELECT a.*, (SELECT k.id FROM ingatlan_kepek k WHERE k.ingatlan_id = i.id ORDER BY k.sorrend, k.id LIMIT 1) AS kep_id, i.cim AS ingatlan_cim, i.ar AS ingatlan_ar, i.tipus AS ingatlan_tipus, i.ugylet AS ingatlan_ugylet, i.kulso_kepek, i.statusz AS ingatlan_statusz,
            ir.nev AS iroda_nev
     FROM ajanlatok a LEFT JOIN ingatlanok i ON i.id = a.ingatlan_id LEFT JOIN irodak ir ON ir.id = a.iroda_id`;
 
@@ -242,14 +244,14 @@ async function vevoValt(user, id, mit) {
         await db.query("UPDATE ajanlatok SET statusz = 'elfogadva', osszeg = ellen_osszeg, updated_at = NOW() WHERE id = $1", [a.id]);
         if (a.crm_ugyfel_id) await db.query("INSERT INTO crm_tevekenysegek (ugyfel_id, tipus, szoveg, ingatlan_id) VALUES ($1,'ajanlat',$2,$3)",
             [a.crm_ugyfel_id, `✓ ${Number(a.ellen_osszeg).toLocaleString("ro-RO")} ${a.penznem}`, a.ingatlan_id]);
-        if (a.crm_ugyfel_id) await db.query("UPDATE crm_ugyfelek SET allapot = 'nyert', updated_at = NOW() WHERE id = $1 AND allapot <> 'nyert'", [a.crm_ugyfel_id]);
+        await megegyeztek(a, null);
     } else throw hibaKod("bad_action");
     // a másik fél értesítése
     const adat = { ajanlat_id: a.id, esemeny: mit, osszeg: Number(mit === "ellen_elfogad" ? a.ellen_osszeg : a.osszeg), penznem: a.penznem };
     if (a.iroda_id) {
         const kik = await db.query(`SELECT user_id FROM iroda_tagok WHERE iroda_id = $1 AND szerep = 'vezeto'
                                     UNION SELECT felelos_id FROM crm_ugyfelek WHERE id = $2 AND felelos_id IS NOT NULL`, [a.iroda_id, a.crm_ugyfel_id]);
-        for (const k of kik.rows) await ertesit(k.user_id, adat, `#iroda/${a.iroda_id}:crm`);
+        for (const k of kik.rows) await ertesit(k.user_id, adat, `#iroda/${a.iroda_id}:ajanlatok`);
     } else if (a.cimzett_id) await ertesit(a.cimzett_id, adat, "#fiok/ajanlatok");
     return { ok: true };
 }
@@ -300,10 +302,17 @@ async function valaszKozos(a, userId, b) {
     if (a.crm_ugyfel_id) {
         await db.query("INSERT INTO crm_tevekenysegek (ugyfel_id, user_id, tipus, szoveg, ingatlan_id) VALUES ($1,$2,'rendszer',$3,$4)",
             [a.crm_ugyfel_id, userId, `ajanlat_${statusz}${ellen ? ":" + ellen + " " + a.penznem : ""}`, a.ingatlan_id]);
-        if (statusz === "elfogadva") await db.query("UPDATE crm_ugyfelek SET allapot = 'nyert', updated_at = NOW() WHERE id = $1 AND allapot <> 'nyert'", [a.crm_ugyfel_id]);
+        if (statusz === "elfogadva") await megegyeztek(a, userId);
     }
     await ertesit(a.user_id, { ajanlat_id: a.id, esemeny: statusz, osszeg: Number(a.osszeg), ellen_osszeg: ellen, penznem: a.penznem }, "#fiok/ajanlatok");
     return { ok: true };
+}
+
+// Elfogadott ajánlat: a vevő „tárgyal” marad, az eladás az Adásvétel lépésre kerül. Sikeres akkor
+// lesz mindkettő, amikor az ügyet lezárják (Lezárva) vagy a hirdetést eladottnak jelölik.
+async function megegyeztek(a, userId) {
+    if (a.crm_ugyfel_id) await db.query("UPDATE crm_ugyfelek SET allapot = 'targyalas', updated_at = NOW() WHERE id = $1 AND allapot IN ('uj', 'kapcsolat', 'aktiv')", [a.crm_ugyfel_id]);
+    if (a.ingatlan_id) await eladasLep({ ingatlanId: a.ingatlan_id }, "adasvetel", userId);
 }
 
 async function irodaValasz(ctx, id, b) {
@@ -331,7 +340,7 @@ async function irodaKapcsol(ctx, id, ingatlanId) {
 
 async function nyitottDb(ctx) {
     const p = [ctx.irodaId];
-    let felt = "a.iroda_id = $1 AND a.statusz = 'uj'";
+    let felt = "a.iroda_id = $1 AND a.statusz IN ('uj', 'megnezve')";      // amire még nem válaszoltak
     if (!ctx.vezeto) { p.push(ctx.userId); felt += ` AND EXISTS (SELECT 1 FROM crm_ugyfelek c WHERE c.id = a.crm_ugyfel_id AND c.felelos_id = $2)`; }
     const r = await db.query(`SELECT COUNT(*)::int AS n FROM ajanlatok a WHERE ${felt}`, p).catch(() => ({ rows: [{ n: 0 }] }));
     return r.rows[0].n;

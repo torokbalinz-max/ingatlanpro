@@ -25,6 +25,7 @@ class NewPropertyManager {
     static MAX_PHOTOS = 15;
 
     static prefIroda = null;          // az iroda oldaláról indított új hirdetés
+    static utana = null;              // mentés után ide (a munkaterületről indítva); a hirdetés oldala helyett
     static irodaCache = new Map();    // iroda id -> { nev, ugynokok, mappak }
 
     static init() {
@@ -796,7 +797,10 @@ class NewPropertyManager {
 
             if (typeof AdminManager !== "undefined") AdminManager.refreshPendingCount();
 
-            if (ujId) ListingPage.open(ujId);
+            const utana = NewPropertyManager.utana;
+            NewPropertyManager.utana = null;
+            if (ujId && utana) utana(ujId);
+            else if (ujId) ListingPage.open(ujId);
             else PageManager.show("properties");
 
         })

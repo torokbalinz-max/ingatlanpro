@@ -117,6 +117,8 @@ class PageManager {
         }
 
         const elozo = PageManager.current;
+        // mentés nélkül otthagyott űrlap: a következő hirdetés mentése már ne vigyen a munkaterületre
+        if (elozo === "new" && page !== "new") NewPropertyManager.utana = null;
         // a mostani oldal görgetési helye (a visszatéréshez)
         if (PageManager.currentHash && PageManager.MEGJEGYZETT.includes(elozo)) PageManager.scrollPos[PageManager.currentHash] = window.scrollY;
         PageManager.current = page;

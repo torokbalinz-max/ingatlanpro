@@ -11,16 +11,17 @@
 //  Az új iroda jóváhagyásra vár (az admin az ANAF-adatok alapján hagyja
 //  jóvá); addig is kezelhető, de nyilvánosan nem látszik.
 //
-//  MUNKATERÜLET (2026-11): az iroda minden munkája egy helyen, bal oldali menüvel
-//  (telefonon felül görgethető sávval). Egy szint, nincs fül a fülben:
-//   Munka      Áttekintés (teendők, gyorskereső, megtekintések, a hirdetések gondjai)
-//              Beérkező (megtekintés-kérések, „hívom” jelzések, üzenetek)
-//              Naptár (megtekintések) · Feladatok
-//   Ügyfelek   Ügyfelek (lista / tábla) · Ajánlatok
-//   Hirdetések az iroda hirdetései – az ügynök csak a sajátjait látja
-//   Iroda      Csapat (ügynökök + belépés, a csomag létszáma) · Iroda és csomag
-//              (csak a vezetőnek; az ügynök a saját kártyáját látja: „Profilom”)
-//  A régi címek (…:crm, …:ugynokok, …:tagok, …:adatok) a megfelelő oldalra visznek.
+//  MUNKATERÜLET (2026-12, 2. változat): minden oldal egy kérdésre felel
+//    Ma          mit csináljak most? (benne: megkeresések, ajánlatok, teendők, program)
+//    Vevők       ki mit keres, hol tart?
+//    Eladók      melyik eladás hol tart?
+//    Ingatlanok  melyik ingatlanra ki érdeklődik? (+ „Kezelés”: mappák, tömeges műveletek)
+//    Naptár      mikor hol kell lennem? + Feladatok
+//    Iroda       csapat, az iroda adatai, csomag (vezetőnek) – az ügynöknek a Profilom
+//  Gépen bal oldali menü, telefonon alsó menüsáv. A keret egyszer épül fel, a menü csak a
+//  tartalmat cseréli; az oldalak az utolsó ismert adattal azonnal megjelennek, és a
+//  háttérben frissülnek. Az ügyfelek logikája és nézetei: js/crm/*.js
+//  A régi címek (…:ugyfelek, …:crm, …:ugynokok, …:tagok, …:adatok) az új oldalakra visznek.
 // ============================================================
 
 class AgencyPage {
@@ -32,44 +33,26 @@ class AgencyPage {
     static szuro = { q: "", statusz: "", ugynok: "", mappa: null, tipus: "", figyelem: "" };
     static rendezes = "uj";
 
-    // A munkaterület menüje (vezeto: csak a vezetőnek; ugynok: csak az ügynöknek)
-    static NAV = [
-        { cim: "wsGrp_work", elemek: [
-            { key: "attekintes", icon: "fa-solid fa-gauge-high" },
-            { key: "beerkezo", icon: "fa-solid fa-inbox" },
-            { key: "naptar", icon: "fa-regular fa-calendar" },
-            { key: "feladatok", icon: "fa-solid fa-list-check" }] },
-        { cim: "wsGrp_clients", elemek: [
-            { key: "ugyfelek", icon: "fa-solid fa-address-book" },
-            { key: "ajanlatok", icon: "fa-solid fa-hand-holding-dollar" }] },
-        { cim: "wsGrp_listings", elemek: [
-            { key: "hirdetesek", icon: "fa-solid fa-house-user" }] },
-        { cim: "wsGrp_agency", elemek: [
-            { key: "csapat", icon: "fa-solid fa-people-group", vezeto: true },
-            { key: "iroda", icon: "fa-solid fa-building", vezeto: true },
-            { key: "csapat", icon: "fa-solid fa-id-badge", ugynok: true, label: "wsNav_profil" }] }
-    ];
-
-    // A bal oldali menü: öt pont, használat szerinti sorrendben (2026-11, átrendezve).
-    // Az összetartozó oldalak egy menüpont alatt, füleken (fulek) – az oldalak maguk és a
-    // címeik (#iroda/<id>:<kulcs>) nem változtak, csak a menü lett rövidebb.
+    // A menü (vezeto: csak a vezetőnek, ugynok: csak az ügynöknek; szam: a mellette látszó szám,
+    // jel: kiemelve, mert tenni kell vele valamit; also: telefonon az alsó sávban)
     static MENU = [
-        { key: "attekintes", icon: "fa-solid fa-sun", label: "wsNav5_ma", fulek: ["attekintes", "beerkezo"] },
-        { key: "ugyfelek", icon: "fa-solid fa-address-book", label: "wsNav_ugyfelek", fulek: ["ugyfelek", "ajanlatok"] },
-        { key: "hirdetesek", icon: "fa-solid fa-house-user", label: "wsNav_hirdetesek", fulek: ["hirdetesek"] },
-        { key: "naptar", icon: "fa-regular fa-calendar", label: "wsNav_naptar", fulek: ["naptar", "feladatok"] },
-        { key: "csapat", icon: "fa-solid fa-building", label: "wsGrp_agency", fulek: ["csapat", "iroda"], vezeto: true },
-        { key: "csapat", icon: "fa-solid fa-id-badge", label: "wsNav_profil", fulek: ["csapat"], ugynok: true }
+        { key: "attekintes", icon: "fa-solid fa-sun", label: "wsNav5_ma", szam: "varnak", jel: true, also: true, benne: ["attekintes", "beerkezo", "ajanlatok"] },
+        { key: "vevok", icon: "fa-solid fa-user-group", label: "wkBuyers", szam: "vevok", also: true, benne: ["vevok"] },
+        { key: "eladok", icon: "fa-solid fa-key", label: "wkSellers", szam: "eladok", also: true, benne: ["eladok"] },
+        { key: "hirdetesek", icon: "fa-solid fa-house", label: "wkProps", szam: "hirdetesek", also: true, benne: ["hirdetesek", "kezeles"] },
+        { key: "naptar", icon: "fa-regular fa-calendar", label: "wsNav_naptar", szam: "naptar_ma", also: true, benne: ["naptar", "feladatok"] },
+        { key: "csapat", icon: "fa-solid fa-building", label: "wsGrp_agency", vezeto: true, benne: ["csapat", "iroda"] },
+        { key: "csapat", icon: "fa-solid fa-id-badge", label: "wsNav_profil", ugynok: true, benne: ["csapat"] }
     ];
-    static FUL_IKON = { attekintes: "fa-solid fa-gauge-high", beerkezo: "fa-solid fa-inbox", ugyfelek: "fa-solid fa-address-book", ajanlatok: "fa-solid fa-hand-holding-dollar",
-        naptar: "fa-regular fa-calendar", feladatok: "fa-solid fa-list-check", csapat: "fa-solid fa-people-group", iroda: "fa-solid fa-building" };
 
-    // Régi fül-nevek → az új oldalak
-    static REGI = { crm: "attekintes", ugynokok: "csapat", tagok: "csapat", adatok: "iroda", keresek: "beerkezo", megtekintesek: "naptar" };
-    static KULCSOK = ["attekintes", "beerkezo", "naptar", "feladatok", "ugyfelek", "ajanlatok", "hirdetesek", "csapat", "iroda"];
+    // Régi oldalnevek → az újak
+    static REGI = { crm: "attekintes", ugyfelek: "vevok", ugynokok: "csapat", tagok: "csapat", adatok: "iroda", keresek: "beerkezo", megtekintesek: "naptar" };
+    static KULCSOK = ["attekintes", "beerkezo", "ajanlatok", "vevok", "eladok", "hirdetesek", "kezeles", "naptar", "feladatok", "csapat", "iroda"];
 
-    // A CRM nézetei ↔ a munkaterület oldalai
-    static CRM_NEZET = { attekintes: "attekintes", beerkezo: "beerkezoKomb", naptar: "megtekintesek", feladatok: "feladatok", ugyfelek: "ugyfelek", ajanlatok: "ajanlatok" };
+    // A munkaterület oldalai ↔ az ügyfélkezelő nézetei (js/crm/crm.js)
+    static CRM_NEZET = { beerkezo: "beerkezo", ajanlatok: "ajanlatok", vevok: "vevok", eladok: "eladok", naptar: "naptar", feladatok: "feladatok" };
+
+    static szam = {};             // a menü számai
 
     static vezeto() {
         const ir = AgencyPage.iroda;
@@ -81,7 +64,7 @@ class AgencyPage {
     }
 
     static spinner() {
-        AgencyPage.box().innerHTML = `<div class="emptyState"><div class="spinner-border text-primary"></div></div>`;
+        AgencyPage.box().innerHTML = `<div class="wk">${Crm.csontvaz(7)}</div>`;
     }
 
     static json(r) {
@@ -124,39 +107,83 @@ class AgencyPage {
 
         const id = Number(elso) || AuthManager.irodak[0].id;
 
+        const elozo = AgencyPage.lap ? "lap" : AgencyPage.tab;
         const kulcs = AgencyPage.REGI[masodik] || masodik;
-        if (kulcs && AgencyPage.KULCSOK.includes(kulcs)) AgencyPage.tab = kulcs;
         // Egy ügyfél / egy ingatlan saját oldala: #iroda/<id>:ugyfel-<n>, #iroda/<id>:ingatlan-<n>
         const lap = String(masodik || "").match(/^(ugyfel|ingatlan)-(\d+)$/);
         AgencyPage.lap = lap ? { mit: lap[1], id: Number(lap[2]) } : null;
-        if (lap) AgencyPage.tab = lap[1] === "ugyfel" ? "ugyfelek" : "hirdetesek";
-
-        if (!AgencyPage.iroda || AgencyPage.iroda.id !== id) {
-            AgencyPage.kijelolt.clear();
-            AgencyPage.szuro = { q: "", statusz: "", ugynok: "", mappa: null, tipus: "", figyelem: "" };
+        if (lap) {
+            // honnan jött: a „vissza” oda visz; a menüben az a pont marad kiemelve, amelyikből nyílt
+            AgencyPage.honnan = elozo;
+            if (lap[1] === "ingatlan" && elozo !== "attekintes") AgencyPage.tab = "hirdetesek";
+            else if (lap[1] === "ugyfel" && !["vevok", "eladok", "attekintes", "naptar", "feladatok"].includes(AgencyPage.tab)) AgencyPage.tab = "vevok";
+        } else {
+            AgencyPage.tab = AgencyPage.KULCSOK.includes(kulcs) ? kulcs : kulcs ? AgencyPage.tab : "attekintes";
         }
 
-        AgencyPage.spinner();
+        const van = AgencyPage.iroda && AgencyPage.iroda.id === id && document.getElementById("agBody");
+        if (!van) {
+            AgencyPage.kijelolt.clear();
+            AgencyPage.szuro = { q: "", statusz: "", ugynok: "", mappa: null, tipus: "", figyelem: "" };
+            AgencyPage.szam = {};
+            AgencyPage._csapatDb = 0;
+            AgencyPage.iroda = null;
+            AgencyPage.spinner();
+            return AgencyPage.letolt(id).then(ok => { if (ok) AgencyPage.render(); }).catch(() => {
+                AgencyPage.box().innerHTML = `<div class="emptyState"><i class="fa-solid fa-circle-exclamation"></i><h5>${I18n.t("listingNotFound")}</h5></div>`;
+            });
+        }
 
-        Promise.all([
+        // A keret már megvan: csak a tartalom cserélődik; az iroda adatai a háttérben frissülnek
+        document.body.classList.add("wsMode");
+        AgencyPage.oldal();
+        if (Date.now() - AgencyPage._ido > 30000) AgencyPage.hatterben(id);
+
+    }
+
+    // Az iroda és a hirdetései; hamis, ha nem tagja (akkor a nyilvános adatlapra visz)
+    static letolt(id) {
+        AgencyPage._ido = Date.now();
+        return Promise.all([
             AgencyPage.api("/api/irodak/" + id),
             AgencyPage.api(`/api/irodak/${id}/hirdetesek`).catch(() => [])
         ]).then(([iroda, hirdetesek]) => {
-
             if (!iroda.jog || !iroda.jog.tag) {
                 location.hash = "#irodak/" + id;
-                return;
+                return false;
             }
-
+            AgencyPage._jel = [JSON.stringify(iroda), JSON.stringify(hirdetesek)];
             DataManager.prepare(hirdetesek);
             AgencyPage.iroda = iroda;
             AgencyPage.hirdetesek = hirdetesek;
-            AgencyPage.render();
-
-        }).catch(() => {
-            AgencyPage.box().innerHTML = `<div class="emptyState"><i class="fa-solid fa-circle-exclamation"></i><h5>${I18n.t("listingNotFound")}</h5></div>`;
+            return true;
         });
+    }
 
+    // Frissítés a háttérben: csak akkor rajzol újra, ha tényleg változott valami
+    static hatterben(id) {
+        const regi = AgencyPage._jel || [];
+        // ha épp ír valamit, nem rajzoljuk újra alatta
+        const nyitva = () => {
+            const e = document.activeElement;
+            return document.querySelector(".modal.show, .dropdown-menu.show") || (e && e.closest("#agBody") && e.matches("input, textarea, select"))
+                || [...document.querySelectorAll("#agBody textarea")].some(t => t.value !== t.defaultValue);
+        };
+        return AgencyPage.letolt(id).then(ok => {
+            if (!ok || PageManager.current !== "iroda") return;
+            const [i, h] = AgencyPage._jel;
+            if (i !== regi[0] && !["iroda", "csapat"].includes(AgencyPage.tab) && !nyitva()) return AgencyPage.render();
+            if (h !== regi[1]) {
+                AgencyPage.menuRajz();
+                if (["hirdetesek", "kezeles"].includes(AgencyPage.tab) && !AgencyPage.lap && !nyitva()) AgencyPage.nezet();
+                else if (AgencyPage.tab === "attekintes" && !AgencyPage.lap) AgencyPage.gondok();
+            }
+        }).catch(() => { /* marad, ami van */ });
+    }
+
+    // Művelet után: friss hirdetéslista
+    static hirdetesFrissit() {
+        return AgencyPage.letolt(AgencyPage.iroda.id).then(() => AgencyPage.menuRajz());
     }
 
     static rerender() {
@@ -164,7 +191,7 @@ class AgencyPage {
     }
 
     static reload() {
-        AuthManager.refresh().then(() => AgencyPage.show(String(AgencyPage.iroda ? AgencyPage.iroda.id : "")));
+        AuthManager.refresh().then(() => { const id = AgencyPage.iroda ? AgencyPage.iroda.id : ""; AgencyPage.iroda = null; AgencyPage.show(String(id)); });
     }
 
     // ---------- meghívások ----------
@@ -194,7 +221,7 @@ class AgencyPage {
     static meghivasKotes(root) {
         const valasz = (id, elfogad) => AgencyPage.api(`/api/irodak/${id}/meghivas`, "POST", { elfogad })
             .then(() => AuthManager.refresh())
-            .then(() => { location.hash = elfogad ? "#iroda/" + id : "#iroda"; AgencyPage.show(elfogad ? String(id) : ""); })
+            .then(() => { AgencyPage.iroda = null; const h = elfogad ? "#iroda/" + id : "#iroda"; if (location.hash === h) AgencyPage.show(elfogad ? String(id) : ""); else location.hash = h; })
             .catch(e => alert(AgencyPage.hibaSzoveg(e)));
         root.querySelectorAll("[data-invite-ok]").forEach(b => b.onclick = () => valasz(Number(b.dataset.inviteOk), true));
         root.querySelectorAll("[data-invite-no]").forEach(b => b.onclick = () => {
@@ -392,149 +419,160 @@ class AgencyPage {
 
         const ir = AgencyPage.iroda;
         const esc = Utils.escape;
-        const tobb = AuthManager.irodak.length > 1;
-        const vezeto = AgencyPage.vezeto();
-        const statusz = ir.statusz || "fuggo";
-        const zarolt = AgencyPage.zarolt();
-        if (!vezeto && AgencyPage.tab === "iroda") AgencyPage.tab = "attekintes";
-        const tab = AgencyPage.tab;
-        const navCim = e => I18n.t(e.label || "wsNav_" + e.key);
+        const vezeto = AgencyPage.vezeto(), zarolt = AgencyPage.zarolt();
 
         document.body.classList.add("wsMode");
         try { localStorage.setItem("ip_mod", "munka"); } catch (e) { /* nem baj */ }
 
-        const aktivElem = AgencyPage.NAV.flatMap(g => g.elemek).find(e => e.key === tab && (!e.vezeto || vezeto) && (!e.ugynok || !vezeto)) || {};
-        // az öt pontos menü: a szerepnek megfelelő pontok, és amelyikhez a mostani oldal tartozik
-        const menu = AgencyPage.MENU.filter(e => (!e.vezeto || vezeto) && (!e.ugynok || !vezeto));
-        const aktivMenu = menu.find(e => e.fulek.includes(tab)) || menu[0];
-        const fulek = aktivMenu.fulek.length > 1 ? aktivMenu.fulek : [];
-        const lap = AgencyPage.lap;
-        // a felugró ablakok helyett saját oldal (js/crm/crm.js: Crm.lap)
-        if (typeof Crm !== "undefined") Crm.lapHash = (mit, id) => `#iroda/${ir.id}:${mit}-${id}`;
+        // az ügyfelek és az ingatlanok saját oldalon nyílnak (js/crm/crmUgyfel.js: Crm.lap)
+        Crm.ter = ir.id;
+        Crm.lapHash = (mit, id) => `#iroda/${ir.id}:${mit}-${id}`;
+        Crm.szamokFrissit = () => AgencyPage.szamok();
+        Crm.maKiegeszit = () => AgencyPage.gondok();
+        Crm.lapMenu = tab => { if (AgencyPage.lap && tab && tab !== AgencyPage.tab) { AgencyPage.tab = tab; AgencyPage.menuRajz(); } };
 
+        const jogi = [["#sugo/iroda", "menuSugo"], ["#jogi/aszf", "legalAszf"], ["#jogi/adatvedelem", "legalAdatvedelem"], ["#jogi/impresszum", "legalImpresszum"]];
         AgencyPage.box().innerHTML = `
-            <div class="ws">
-                <aside class="wsSide" aria-label="${esc(I18n.t("wsTitle"))}">
-                    <div class="wsAgency">
-                        ${AgencyUI.logo(ir, "sm")}
-                        <div class="min-w-0">
-                            <b class="d-block text-truncate">${esc(ir.nev)} ${AgencyUI.verifiedBadge(ir)}</b>
-                            <span class="small text-body-secondary">${I18n.t(vezeto ? "agRoleManager" : "wsRoleAgent")}</span>
-                        </div>
-                    </div>
-                    ${tobb ? `<select class="form-select form-select-sm mb-2" id="agSwitch" aria-label="${esc(I18n.t("agSwitch"))}">
-                        ${AuthManager.irodak.map(x => `<option value="${x.id}" ${x.id === ir.id ? "selected" : ""}>${esc(x.nev)}</option>`).join("")}
-                    </select>` : ""}
-                    <nav class="wsNav">
-                        <div class="wsNavGroup">
-                            ${menu.map(e => `
-                                <a class="wsNavItem ${e === aktivMenu ? "active" : ""}" href="#iroda/${ir.id}:${e.key}" ${e === aktivMenu ? 'aria-current="page"' : ""}>
-                                    <i class="${e.icon} fa-fw" aria-hidden="true"></i><span>${I18n.t(e.label)}</span>
-                                    ${e.fulek.includes("beerkezo") ? `<span class="badge rounded-pill text-bg-danger crmReqBadge" hidden></span><span class="badge rounded-pill text-bg-warning crmInboxBadge" hidden></span>` : ""}
-                                    ${e.fulek.includes("ajanlatok") ? `<span class="badge rounded-pill text-bg-danger crmOfferBadge" hidden></span>` : ""}
-                                    ${e.key === "hirdetesek" ? `<span class="wsNavCount">${AgencyPage.hirdetesek.length}</span>` : ""}
-                                </a>`).join("")}
-                        </div>
-                    </nav>
-                    <div class="wsSideFoot">
-                        <a href="#irodak/${ir.id}"><i class="fa-solid fa-arrow-up-right-from-square fa-fw" aria-hidden="true"></i> ${I18n.t("agPublicPage")}</a>
-                        <a href="#home" data-wsexit><i class="fa-solid fa-magnifying-glass fa-fw" aria-hidden="true"></i> ${I18n.t("wsExit")}</a>
-                    </div>
+            <div class="wkKeret">
+                <aside class="wkMenu" aria-label="${esc(I18n.t("wsTitle"))}">
+                    <div class="wkIroda">${AgencyUI.logo(ir, "sm")}<div><b>${esc(ir.nev)}</b><small>${I18n.t(vezeto ? "agRoleManager" : "wsRoleAgent")} ${AgencyUI.verifiedBadge(ir)}</small></div></div>
+                    ${AuthManager.irodak.length > 1 ? `<select class="form-select form-select-sm" data-iroda aria-label="${esc(I18n.t("agSwitch"))}">${AuthManager.irodak.map(x => `<option value="${x.id}" ${x.id === ir.id ? "selected" : ""}>${esc(x.nev)}</option>`).join("")}</select>` : ""}
+                    ${zarolt ? "" : `<div class="wkMenuGomb">${Crm.ujMenu("btn btn-primary")}<button type="button" class="wkIk keret" data-kereses title="${esc(I18n.t("wkSearch"))} (Ctrl K)" aria-label="${esc(I18n.t("wkSearch"))}" aria-keyshortcuts="Control+K /"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button></div>`}
+                    <nav aria-label="${esc(I18n.t("wsTitle"))}" data-menu></nav>
+                    <div class="wkMenuLab"><a href="#irodak/${ir.id}">${I18n.t("agPublicPage")}</a><a href="#home" data-wsexit>${I18n.t("wsExit")}</a></div>
                 </aside>
-
-                <main class="wsMain">
-                    ${AgencyPage.meghivasHtml(AuthManager.irodaMeghivasok)}
-                    ${zarolt ? `
-                    <div class="alert alert-info agStatusBar d-flex gap-3 align-items-start">
-                        <i class="fa-solid fa-key fs-4" aria-hidden="true"></i>
-                        <div class="flex-fill">
-                            <b>${I18n.t("agActivateTitle")}</b>
-                            <div class="small">${I18n.t(vezeto ? "agActivateText" : "agActivateTextMember")}</div>
-                        </div>
-                        ${vezeto ? `<a class="btn btn-primary btn-sm text-nowrap" href="#csomagok/iroda">${I18n.t("agActivateBtn")}</a>` : ""}
-                    </div>` : ""}
-                    ${statusz !== "jovahagyva" ? `
-                    <div class="alert ${statusz === "fuggo" ? "alert-warning" : "alert-danger"} agStatusBar d-flex gap-3 align-items-start">
-                        <i class="fa-solid ${statusz === "fuggo" ? "fa-hourglass-half" : "fa-ban"} fs-4" aria-hidden="true"></i>
-                        <div>
-                            <b>${I18n.t("agStatusTitle_" + statusz)}</b>
-                            <div class="small">${I18n.t("agStatusText_" + statusz)}</div>
-                            ${ir.dontes_ok ? `<div class="small mt-1"><b>${I18n.t("agReason")}:</b> ${esc(ir.dontes_ok)}</div>` : ""}
-                        </div>
-                    </div>` : ""}
-                    ${lap ? `
-                    <a class="wsVissza" href="#iroda/${ir.id}:${tab}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> ${I18n.t(lap.mit === "ugyfel" ? "wsBackClients" : "wsBackProps")}</a>` : `                    ${fulek.length ? `
-                    <nav class="accFulek" aria-label="${esc(I18n.t(aktivMenu.label))}">
-                        ${fulek.map(k => `
-                            <a class="accFul ${k === tab ? "active" : ""}" href="#iroda/${ir.id}:${k}" ${k === tab ? 'aria-current="page"' : ""}>
-                                <i class="${AgencyPage.FUL_IKON[k] || "fa-solid fa-circle"} fa-fw" aria-hidden="true"></i><span>${I18n.t("wsNav_" + k)}</span>
-                                ${k === "beerkezo" ? `<span class="badge rounded-pill text-bg-danger crmReqBadge" hidden></span><span class="badge rounded-pill text-bg-warning crmInboxBadge" hidden></span>` : ""}
-                                ${k === "ajanlatok" ? `<span class="badge rounded-pill text-bg-danger crmOfferBadge" hidden></span>` : ""}
-                            </a>`).join("")}
-                    </nav>` : ""}
-                    <div class="wsHead">
-                        <div class="min-w-0">
-                            <h1 class="wsTitle">${esc(navCim(aktivElem.key ? aktivElem : { key: tab }))}</h1>
-                            <p class="wsHelp">${I18n.t((vezeto ? "wsHelp_" : "wsHelpA_") + (aktivElem.label === "wsNav_profil" ? "profil" : tab))}</p>
-                        </div>
-                        <div class="wsActions">
-                            <button class="btn btn-primary btn-sm" id="agNewListing" ${zarolt ? "disabled" : ""}><i class="fa-solid fa-plus" aria-hidden="true"></i> ${I18n.t("navPost")}</button>
-                        </div>
-                    </div>`}
-                    <div id="agBody"></div>
-                </main>
+                <div class="wkFo">
+                    <header class="wkFoFej"><div data-cim></div><div class="wk" data-al></div>
+                        <div class="gombok">
+                            ${zarolt ? "" : `<button type="button" class="wkIk keret" data-kereses aria-label="${esc(I18n.t("wkSearch"))}"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button>${Crm.ujMenu("btn btn-primary", true)}`}
+                            <div class="dropdown"><button type="button" class="wkIk keret" data-bs-toggle="dropdown" aria-expanded="false" aria-label="${esc(I18n.t("wkMore"))}"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
+                                <ul class="dropdown-menu dropdown-menu-end">${AgencyPage.tovabbiMenu(vezeto)}</ul></div>
+                        </div></header>
+                    <div data-ertesitok></div>
+                    <main id="agBody" tabindex="-1"></main>
+                    <nav class="wkLab" aria-label="${esc(I18n.t("legalPageTitle"))}">${jogi.map(([h, c]) => `<a href="${h}">${I18n.t(c)}</a>`).join("")}</nav>
+                </div>
+                <nav class="wkAlso" aria-label="${esc(I18n.t("wsTitle"))}" data-also></nav>
             </div>`;
 
-        Utils.aktivLatszik(AgencyPage.box());
-
-        const sw = document.getElementById("agSwitch");
+        const box = AgencyPage.box();
+        const sw = box.querySelector("[data-iroda]");
         if (sw) sw.onchange = () => { location.hash = `#iroda/${sw.value}:${AgencyPage.tab}`; };
-        const exit = AgencyPage.box().querySelector("[data-wsexit]");
-        if (exit) exit.onclick = () => { try { localStorage.setItem("ip_mod", "bongesz"); } catch (e) { /* nem baj */ } };
+        box.querySelectorAll("[data-wsexit]").forEach(a => a.onclick = () => { try { localStorage.setItem("ip_mod", "bongesz"); } catch (e) { /* nem baj */ } });
+        box.querySelectorAll("[data-kereses]").forEach(b => b.onclick = () => Crm.kereses());
+        box.querySelectorAll("[data-kattint]").forEach(b => b.onclick = () => { const g = document.querySelector(b.dataset.kattint); if (g) g.click(); });
+        Crm.ujMenuKot(box);
+        AgencyPage.ertesitok();
+        AgencyPage.oldal();
 
-        AgencyPage.meghivasKotes(AgencyPage.box());
+    }
 
-        (document.getElementById("agNewListing") || {}).onclick = () => {
-            NewPropertyManager.prefIroda = ir.id;
-            NewPropertyManager.editId = null;
-            PageManager.show("new");
-        };
+    // Telefonon a felső „⋯”: ami az alsó sávba nem fér
+    static tovabbiMenu(vezeto) {
+        const ir = AgencyPage.iroda;
+        const e = (h, i, c, x = "") => `<li><a class="dropdown-item" href="${h}" ${x}><i class="${i} fa-fw" aria-hidden="true"></i> ${I18n.t(c)}</a></li>`;
+        const g = (k, i, c) => `<li><button type="button" class="dropdown-item" data-kattint="${k}"><i class="${i} fa-fw" aria-hidden="true"></i> ${I18n.t(c)}</button></li>`;
+        return e(`#iroda/${ir.id}:beerkezo`, "fa-solid fa-inbox", "wkInbox") + e(`#iroda/${ir.id}:feladatok`, "fa-solid fa-list-check", "wsNav_feladatok")
+            + (vezeto ? e(`#iroda/${ir.id}:csapat`, "fa-solid fa-people-group", "wsNav_csapat") + e(`#iroda/${ir.id}:iroda`, "fa-solid fa-building", "wsNav_iroda") : e(`#iroda/${ir.id}:csapat`, "fa-solid fa-id-badge", "wsNav_profil"))
+            + `<li><hr class="dropdown-divider"></li>` + g(".ipChatFab", "fa-regular fa-comment-dots", "wkAssistant") + g("#mobDark", "fa-solid fa-circle-half-stroke", "darkModeToggle")
+            + e(`#irodak/${ir.id}`, "fa-solid fa-arrow-up-right-from-square", "agPublicPage") + e("#home", "fa-solid fa-house-chimney", "wsExit", "data-wsexit");
+    }
 
-        const body = document.getElementById("agBody");
+    // Menü: a mostani pont és a számok
+    static menuRajz() {
+        const box = AgencyPage.box(), ir = AgencyPage.iroda, esc = Utils.escape, vezeto = AgencyPage.vezeto();
+        const S = { ...AgencyPage.szam, hirdetesek: AgencyPage.hirdetesek.filter(i => AgencyPage.statuszOf(i) === "aktiv").length };
+        const L = AgencyPage.MENU.filter(e => (!e.vezeto || vezeto) && (!e.ugynok || !vezeto));
+        const akt = L.find(e => e.benne.includes(AgencyPage.tab));
+        const jelzo = e => { const n = S[e.szam]; return n ? `<b class="${e.jel ? "jel" : ""}" ${e.jel ? `title="${esc(I18n.f("wkNWaiting", { n }))}"` : ""}>${n}</b>` : ""; };
+        const pont = (e, o) => `<a class="${o} ${e === akt ? "active" : ""}" href="#iroda/${ir.id}:${e.key}" ${e === akt ? 'aria-current="page"' : ""}><i class="${e.icon}" aria-hidden="true"></i><span>${I18n.t(e.label)}</span>${o === "wkMp" || e.jel ? jelzo(e) : ""}</a>`;
+        const m = box.querySelector("[data-menu]"), a = box.querySelector("[data-also]");
+        if (!m) return;
+        m.innerHTML = L.map(e => pont(e, "wkMp")).join("");
+        a.innerHTML = L.filter(e => e.also).map(e => pont(e, "wkAp")).join("");
+    }
 
-        // Csomaghoz kötött, még nem aktív iroda: csak az áttekintés és az iroda adatai
-        if (zarolt && !["attekintes", "iroda"].includes(tab)) {
-            body.innerHTML = `
-                <div class="emptyState">
-                    <i class="fa-solid fa-lock"></i>
-                    <h5>${I18n.t("agActivateTitle")}</h5>
-                    <p>${I18n.t("agLockedTab")}</p>
-                    ${vezeto ? `<a class="btn btn-primary btn-sm" href="#csomagok/iroda">${I18n.t("agActivateBtn")}</a>` : ""}
-                </div>`;
+    // A menü számai a szerverről (egymás utáni műveleteknél csak egyszer)
+    static szamok() {
+        clearTimeout(AgencyPage._sz);
+        AgencyPage._sz = setTimeout(() => {
+            const ir = AgencyPage.iroda;
+            if (!ir || AgencyPage.zarolt()) return;
+            fetch(`/api/crm/${ir.id}/szamok`).then(r => r.ok ? r.json() : null).then(v => {
+                if (v && AgencyPage.iroda && AgencyPage.iroda.id === ir.id) { AgencyPage.szam = v; AgencyPage.menuRajz(); }
+            }).catch(() => { });
+        }, 150);
+    }
+
+    // Meghívások, aktiválás, jóváhagyás: a tartalom fölött, minden oldalon
+    static ertesitok() {
+        const ir = AgencyPage.iroda, esc = Utils.escape, vezeto = AgencyPage.vezeto();
+        const statusz = ir.statusz || "fuggo";
+        const el = AgencyPage.box().querySelector("[data-ertesitok]");
+        const sav = (szin, ikon, cim, szoveg, gomb = "") => `<div class="wk wkFoErt"><section class="wkKovSav ${szin}"><i class="${ikon}" aria-hidden="true"></i><div class="wkKTest"><p>${cim}</p><small>${szoveg}</small></div>${gomb ? `<div class="wkGombok">${gomb}</div>` : ""}</section></div>`;
+        el.innerHTML = AgencyPage.meghivasHtml(AuthManager.irodaMeghivasok)
+            + (AgencyPage.zarolt() ? sav("most", "fa-solid fa-key", I18n.t("agActivateTitle"), I18n.t(vezeto ? "agActivateText" : "agActivateTextMember"), vezeto ? `<a class="btn btn-sm btn-primary" href="#csomagok/iroda">${I18n.t("agActivateBtn")}</a>` : "") : "")
+            + (statusz !== "jovahagyva" ? sav(statusz === "fuggo" ? "most" : "most keso", statusz === "fuggo" ? "fa-solid fa-hourglass-half" : "fa-solid fa-ban", I18n.t("agStatusTitle_" + statusz), I18n.t("agStatusText_" + statusz) + (ir.dontes_ok ? ` <b>${I18n.t("agReason")}:</b> ${esc(ir.dontes_ok)}` : "")) : "");
+        AgencyPage.meghivasKotes(el);
+    }
+
+    // Egy oldal: cím (vagy vissza), menü, tartalom
+    static oldal() {
+        const ir = AgencyPage.iroda, esc = Utils.escape;
+        if (!AgencyPage.vezeto() && AgencyPage.tab === "iroda") AgencyPage.tab = "attekintes";
+        const tab = AgencyPage.tab, lap = AgencyPage.lap;
+        const CIM = { attekintes: "wsNav5_ma", beerkezo: "wkInbox", ajanlatok: "wkInbox", vevok: "wkBuyers", eladok: "wkSellers", hirdetesek: "wkProps", kezeles: "wkProps", naptar: "wsNav_naptar", feladatok: "wsNav_feladatok", csapat: AgencyPage.vezeto() ? "wsNav_csapat" : "wsNav_profil", iroda: "wsNav_iroda" };
+        const cim = AgencyPage.box().querySelector("[data-cim]");
+        if (lap) {
+            // vissza oda, ahonnan nyílt (a lista ugyanott áll, ahol volt)
+            const h = AgencyPage.honnan, elozoLap = h === "lap";
+            const hova = elozoLap || !h ? (lap.mit === "ugyfel" ? "vevok" : "hirdetesek") : h;
+            cim.innerHTML = `<a class="wkVissza" href="#iroda/${ir.id}:${hova}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> ${I18n.t(elozoLap ? "wkBack" : CIM[hova])}</a>`;
+            if (h) cim.querySelector("a").onclick = e => { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); history.back(); };
+        } else {
+            const ma = tab === "attekintes" ? new Date().toLocaleDateString(Utils.locale(), { weekday: "long", month: "long", day: "numeric" }) : I18n.t("wkSub_" + (tab === "csapat" && !AgencyPage.vezeto() ? "profil" : tab));
+            cim.innerHTML = `<h1>${I18n.t(CIM[tab])}</h1><p>${esc(ma)}</p>`;
+        }
+        AgencyPage.alfulek();
+        AgencyPage.menuRajz();
+        AgencyPage.szamok();
+        AgencyPage.nezet();
+    }
+
+    // Az összetartozó oldalak a cím mellett: Naptár | Feladatok, Csapat | Adatok, Ügyfelekkel | Kezelés
+    static alfulek() {
+        const ir = AgencyPage.iroda, tab = AgencyPage.tab;
+        const el = AgencyPage.box().querySelector("[data-al]");
+        const L = AgencyPage.lap ? null : [
+            [["naptar", "wsNav_naptar"], ["feladatok", "wsNav_feladatok"]],
+            [["hirdetesek", "wkPropsClients"], ["kezeles", "wkPropsManage"]],
+            AgencyPage.vezeto() ? [["csapat", "wsNav_csapat"], ["iroda", "wsNav_iroda"]] : []
+        ].find(l => l.some(([k]) => k === tab));
+        el.innerHTML = L ? `<nav class="wkSzeg" aria-label="${Utils.escape(I18n.t("wkView"))}">${L.map(([k, c]) => `<a class="${k === tab ? "active" : ""}" href="#iroda/${ir.id}:${k}" ${k === tab ? 'aria-current="page"' : ""}>${I18n.t(c)}</a>`).join("")}</nav>` : "";
+    }
+
+    static nezet() {
+        const ir = AgencyPage.iroda, tab = AgencyPage.tab, lap = AgencyPage.lap, vezeto = AgencyPage.vezeto();
+        const regi = document.getElementById("agBody");
+        // új, üres doboz: a régi oldal még úton lévő válasza ne írhasson bele
+        const body = regi.cloneNode(false);
+        regi.replaceWith(body);
+        Crm.lapUjra = null;
+
+        // Csomaghoz kötött, még nem aktív iroda: csak a Ma oldal és az iroda adatai
+        if (AgencyPage.zarolt() && (lap || !["attekintes", "iroda"].includes(tab))) {
+            body.innerHTML = `<div class="wk"><div class="wkPanel">${Crm.ures("fa-solid fa-lock", I18n.t("agActivateTitle"), I18n.t("agLockedTab"), vezeto ? `<a class="btn btn-primary btn-sm" href="#csomagok/iroda">${I18n.t("agActivateBtn")}</a>` : "")}</div></div>`;
             return;
         }
-
-        // A számlálók a menüben (új kérések, üzenetek, ajánlatok)
-        if (!zarolt) fetch(`/api/crm/${ir.id}/attekintes`).then(r => r.ok ? r.json() : null).then(a => {
-            if (!a) return;
-            // a menüben és az oldal fülein is
-            const jel = (sel, n) => AgencyPage.box().querySelectorAll(sel).forEach(b => { b.textContent = n; b.hidden = !n; });
-            jel(".crmReqBadge", (a.uj_keres || 0) + (a.hivas_jelzes || 0));
-            jel(".crmInboxBadge", a.beerkezett || 0);
-            jel(".crmOfferBadge", a.uj_ajanlat || 0);
-        }).catch(() => { });
-
-        if (lap && !zarolt) return Crm.lap(body, { ter: ir.id, mit: lap.mit, id: lap.id });
-        if (AgencyPage.CRM_NEZET[tab]) {
-            if (tab === "attekintes") return AgencyPage.attekintesTab(body, vezeto);
-            return Crm.mount(body, { ter: ir.id, nezet: AgencyPage.CRM_NEZET[tab], beagyazott: true });
-        }
+        if (lap) return Crm.lap(body, { ter: ir.id, mit: lap.mit, id: lap.id });
+        if (AgencyPage.CRM_NEZET[tab]) return Crm.mount(body, { ter: ir.id, nezet: AgencyPage.CRM_NEZET[tab], beagyazott: true });
         ({
+            attekintes: () => AgencyPage.attekintesTab(body, vezeto),
             hirdetesek: () => AgencyPage.hirdetesOldal(body),
-            csapat: () => AgencyPage.csapatTab(body, vezeto),
-            iroda: () => AgencyPage.irodaTab(body)
+            kezeles: () => AgencyPage.hirdetesOldal(body),
+            csapat: () => AgencyPage.csapatOldal(body, vezeto),
+            iroda: () => AgencyPage.csapatOldal(body, vezeto)
         })[tab]();
-
     }
 
     // Csomaghoz kötött iroda, amelynek még nincs kifizetett csomagja
@@ -554,237 +592,63 @@ class AgencyPage {
         regi: i => AgencyPage.statuszOf(i) === "aktiv" && (Date.now() - new Date(i.updated_at || i.created_at || 0).getTime()) > 60 * 86400000
     };
 
-    // Áttekintés: az első lépések (a vezetőnek, amíg nincs kész), a CRM teendői
-    // (gyorskereső, kérések, megtekintések, feladatok), és a hirdetések gondjai
+    // Ma: az első lépések (a vezetőnek, amíg nincs kész) és a nap teendői (js/crm/crmMa.js)
     static attekintesTab(el, vezeto) {
 
-        const ir = AgencyPage.iroda;
-        const L = AgencyPage.hirdetesek;
-        const szam = s => L.filter(i => AgencyPage.statuszOf(i) === s).length;
-        const fig = Object.fromEntries(Object.entries(AgencyPage.FIGYELEM).map(([k, f]) => [k, L.filter(f).length]));
-        const figOssz = Object.values(fig).reduce((a, b) => a + b, 0);
+        el.innerHTML = `<div class="wk"><div data-lepesek></div></div><div data-crm></div>`;
+        if (AgencyPage.zarolt()) el.querySelector("[data-crm]").innerHTML = `<div class="wk"><div class="wkPanel">${Crm.ures("fa-solid fa-lock", I18n.t("agActivateTitle"), I18n.t("agLockedTab"))}</div></div>`;
+        else Crm.mount(el.querySelector("[data-crm]"), { ter: AgencyPage.iroda.id, nezet: "ma", beagyazott: true });
 
-        el.innerHTML = `
-            <div id="wsSetup"></div>
-            <div id="wsCrm"></div>
-            <div class="card mt-4">
-                <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-                    <h6 class="mb-0"><i class="fa-solid fa-house-user" aria-hidden="true"></i> ${I18n.t(vezeto ? "wsListingsAgency" : "wsListingsMine")}</h6>
-                    <a class="btn btn-link btn-sm p-0" href="#iroda/${ir.id}:hirdetesek">${I18n.t("crmAll")}</a>
-                </div>
-                <div class="card-body">
-                    <div class="wsMini">
-                        ${[["aktiv", "fa-circle-check", "green"], ["fuggo", "fa-hourglass-half", "amber"], ["eladva", "fa-handshake", "red"], ["archiv", "fa-box-archive", ""]].map(([k, i, c]) => `
-                            <button type="button" class="wsMiniItem ${c}" data-go-stat="${k}"><i class="fa-solid ${i}" aria-hidden="true"></i><b>${szam(k)}</b><span>${I18n.t("agStatus_" + k)}</span></button>`).join("")}
-                    </div>
-                    ${figOssz ? `
-                    <div class="list-group list-group-flush mt-3">
-                        ${Object.entries(fig).filter(([, n]) => n).map(([k, n]) => `
-                            <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2 px-0" data-go-fig="${k}">
-                                <span><b>${I18n.t("agAttn_" + k)}</b><span class="d-block small text-body-secondary">${I18n.t("agAttnHint_" + k)}</span></span>
-                                <span class="badge rounded-pill text-bg-warning">${n}</span>
-                            </button>`).join("")}
-                    </div>` : `<div class="small text-success mt-3"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> ${I18n.t("agAttnNone")}</div>`}
-                </div>
-            </div>`;
-
-        const hirdetesekre = () => { location.hash = `#iroda/${ir.id}:hirdetesek`; };
-        el.querySelectorAll("[data-go-stat]").forEach(b => b.onclick = () => { Object.assign(AgencyPage.szuro, { statusz: b.dataset.goStat, figyelem: "" }); hirdetesekre(); });
-        el.querySelectorAll("[data-go-fig]").forEach(b => b.onclick = () => { Object.assign(AgencyPage.szuro, { statusz: "", figyelem: b.dataset.goFig }); hirdetesekre(); });
-
-        if (!AgencyPage.zarolt()) Crm.mount(el.querySelector("#wsCrm"), { ter: ir.id, nezet: "attekintes", beagyazott: true });
-
-        // Első lépések (a vezetőnek): ami kész, kipipálva; ha minden kész, eltűnik
         if (!vezeto) return;
-        AgencyPage.api(`/api/irodak/${ir.id}/csapat`).catch(() => null).then(cs => {
+        const ir = AgencyPage.iroda, L = AgencyPage.hirdetesek;
+        const rajz = csapat => {
             const lepesek = [
                 { ok: !!(ir.telefon && (ir.email || ir.weboldal) && ir.leiras), cim: "agStep_details", tab: "iroda" },
                 { ok: !!ir.van_logo, cim: "agStep_logo", tab: "iroda" },
-                { ok: !!(cs && cs.csapat.filter(a => a.allapot !== "kapcsolattarto").length > 1), cim: "wsStep_team", tab: "csapat" },
+                { ok: csapat, cim: "wsStep_team", tab: "csapat" },
                 { ok: L.length > 0, cim: "agStep_listing", tab: "hirdetesek" }
             ];
             if (ir.csomag && ir.csomag.kell) lepesek.unshift({ ok: !!ir.csomag.aktiv, cim: "agStep_package", link: "#csomagok/iroda" });
-            const hatra = lepesek.filter(l => !l.ok).length;
-            const box = el.querySelector("#wsSetup");
-            if (!hatra || !box) return;
-            box.innerHTML = `
-                <div class="card wsSetup mb-4">
-                    <div class="card-body">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <h6 class="mb-0"><i class="fa-solid fa-list-check" aria-hidden="true"></i> ${I18n.t("agStepsTitle")}</h6>
-                            <span class="small text-body-secondary">${I18n.f("wsStepsLeft", { n: hatra })}</span>
-                        </div>
-                        <div class="wsSteps">
-                            ${lepesek.map(l => `
-                                <a class="wsStep ${l.ok ? "done" : ""}" href="${l.link || `#iroda/${ir.id}:${l.tab}`}">
-                                    <i class="fa-${l.ok ? "solid fa-circle-check" : "regular fa-circle"}" aria-hidden="true"></i> ${I18n.t(l.cim)}
-                                </a>`).join("")}
-                        </div>
-                    </div>
-                </div>`;
+            const box = el.querySelector("[data-lepesek]"), kell = lepesek.filter(l => !l.ok);
+            if (!box || !kell.length) return;
+            // az induló irodának felül; ha már csak egy apróság maradt, a napi teendők alá kerül
+            const alul = kell.length === 1 && L.length > 0;
+            if (alul) el.append(box.parentElement);
+            box.innerHTML = `<section class="wkPanel wkLepcso ${alul ? "mt-3" : "mb-3"}"><h2>${I18n.t("wkStepsLeft")}</h2>${kell.map(l => `<a class="wkChip" href="${l.link || `#iroda/${ir.id}:${l.tab}`}"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i> ${I18n.t(l.cim)}</a>`).join("")}</section>`;
+        };
+        if (AgencyPage._csapatDb > 1) return rajz(true);
+        AgencyPage.api(`/api/irodak/${ir.id}/csapat`).catch(() => null).then(cs => {
+            AgencyPage._csapatDb = cs ? cs.csapat.filter(a => a.allapot !== "kapcsolattarto").length : 0;
+            rajz(!cs || AgencyPage._csapatDb > 1);
         });
 
     }
 
-    // ---------- hirdetések: ingatlanok és ügyfeleik (kártyák) / kezelés (táblázat) ----------
-    //  Kártyák: minden ingatlannál ki az eladó, hány vevő hol tart (új érdeklődő →
-    //  ajánlottam → megnézte → ajánlatot tett), mikor a következő megtekintés, mi a
-    //  legjobb ajánlat. A „Részletek” az ingatlan teljes ügyét nyitja (Crm.ingatlanNyit).
-    //  Kezelés: a régi táblázat (mappák, tömeges műveletek, belső adatok).
+    // A hirdetések gondjai a Ma oldalon (nincs fotó, nincs ár, régi…) – a számra kattintva a szűrt táblázat
+    static gondok() {
+        const el = document.getElementById("maHird");
+        if (!el) return;
+        const ir = AgencyPage.iroda, L = AgencyPage.hirdetesek;
+        const fig = Object.entries(AgencyPage.FIGYELEM).map(([k, f]) => [k, L.filter(f).length]).filter(([, n]) => n);
+        el.hidden = !fig.length;
+        el.innerHTML = fig.length ? `
+            <section class="wkPanel" aria-labelledby="maGond"><header><h2 id="maGond">${I18n.t("wkListingIssues")}</h2><a href="#iroda/${ir.id}:hirdetesek">${I18n.t("wkProps")}</a></header>
+                <div class="wkGond">${fig.map(([k, n]) => `<button type="button" data-gond="${k}" title="${Utils.escape(I18n.t("agAttnHint_" + k))}"><span>${I18n.t("agAttn_" + k)}</span><b>${n}</b></button>`).join("")}</div></section>` : "";
+        el.querySelectorAll("[data-gond]").forEach(b => b.onclick = () => {
+            Object.assign(AgencyPage.szuro, { statusz: "", figyelem: b.dataset.gond, q: "", ugynok: "", mappa: null, tipus: "" });
+            location.hash = `#iroda/${ir.id}:kezeles`;
+        });
+    }
 
-    static hNezet = "kartya";
-    static kSzuro = { statusz: "aktiv", fokusz: "", q: "", ugynok: "" };
+    // ---------- ingatlanok: ügyfelekkel (js/crm/crmIngatlan.js) / kezelés (táblázat) ----------
+    //  Ügyfelekkel: minden ingatlannál kié, hol tart az eladása, hányan érdeklődnek.
+    //  Kezelés: mappák, tömeges műveletek, belső adatok, kiemelt hirdetés a profilon.
 
     static hirdetesOldal(el) {
-        el.innerHTML = `
-            <div class="propViewSwitch" role="tablist">
-                <button type="button" role="tab" class="${AgencyPage.hNezet === "kartya" ? "active" : ""}" data-hnezet="kartya" aria-selected="${AgencyPage.hNezet === "kartya"}"><i class="fa-solid fa-people-arrows" aria-hidden="true"></i> ${I18n.t("propViewCards")}</button>
-                <button type="button" role="tab" class="${AgencyPage.hNezet === "kezeles" ? "active" : ""}" data-hnezet="kezeles" aria-selected="${AgencyPage.hNezet === "kezeles"}"><i class="fa-solid fa-table-list" aria-hidden="true"></i> ${I18n.t("propViewManage")}</button>
-            </div>
-            <div id="propBody"></div>`;
-        el.querySelectorAll("[data-hnezet]").forEach(b => b.onclick = () => { AgencyPage.hNezet = b.dataset.hnezet; AgencyPage.hirdetesOldal(el); });
+        el.innerHTML = `<div id="propBody"></div>`;
         const body = el.querySelector("#propBody");
-        if (AgencyPage.hNezet === "kezeles") return AgencyPage.hirdetesTab(body);
-        AgencyPage.ingatlanKartyak(body);
-    }
-
-    // A CRM-hez (ügyfél / ingatlan adatlap) az iroda és a munkatársak
-    static crmKesz() {
-        const ir = AgencyPage.iroda;
-        if (Crm.ter === ir.id && Crm.tagok && Crm.tagok.length) return Promise.resolve();
-        Crm.ter = ir.id;
-        return Crm.api("/tagok").then(v => { Crm.tagok = v.tagok || []; Crm.en = v.en; Crm.vezeto = !!v.vezeto; });
-    }
-
-    static ingatlanKartyak(el) {
-        const ir = AgencyPage.iroda;
-        const esc = Utils.escape;
-        const vezeto = AgencyPage.vezeto();
-        el.innerHTML = `<div class="emptyState"><div class="spinner-border text-primary"></div></div>`;
-        Promise.all([AgencyPage.crmKesz(), fetch(`/api/crm/${ir.id}/ingatlanok?statusz=`).then(r => r.ok ? r.json() : [])]).then(([, crmL]) => {
-            const crm = new Map((crmL || []).map(x => [x.id, x]));
-            const f = AgencyPage.kSzuro;
-            const L = AgencyPage.hirdetesek.map(i => ({ ...i, ...(crm.get(i.id) || {}), kep_id: i.kep_id, _st: AgencyPage.statuszOf(i) }));
-            const vevok = i => (i.vevok || []).filter(v => v.kapcs !== "elvetve");
-            const FOK = {
-                elado: i => !i.tulaj,
-                vevo: i => !vevok(i).length,
-                ajanlat: i => !!i.ajanlat_max
-            };
-            const szamSt = s => L.filter(i => !s || i._st === s).length;
-            const q = f.q.trim().toLowerCase();
-            const lista = L.filter(i => (!f.statusz || i._st === f.statusz)
-                && (!f.fokusz || FOK[f.fokusz](i))
-                && (!f.ugynok || String(i.ugynok_id) === f.ugynok)
-                && (!q || [i.cim, i.iroda_ref, "ip-" + i.id, i.tulaj && i.tulaj.nev, ...(i.vevok || []).map(v => v.nev)].some(x => String(x || "").toLowerCase().includes(q))));
-
-            const fazisOssz = i => {
-                const d = { uj: 0, kuldve: 0, megtekintes: 0, ajanlat: 0 };
-                vevok(i).forEach(v => { d[v.kapcs] = (d[v.kapcs] || 0) + 1; });
-                return d;
-            };
-            const kartya = i => {
-                const kep = Utils.photoUrl(i);
-                const d = fazisOssz(i);
-                const V = vevok(i);
-                return `
-                <article class="propCard">
-                    <div class="propCardHead">
-                        <a class="propCardImg" href="#listing/${i.id}">${kep ? `<img src="${esc(kep)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : `<i class="${Types.get(i.tipus).icon}" aria-hidden="true"></i>`}</a>
-                        <div class="min-w-0 flex-fill">
-                            <a href="#listing/${i.id}" class="fw-semibold d-block text-truncate">${esc(i.cim || Types.label(i.tipus))}</a>
-                            <div class="small text-body-secondary text-truncate"><b class="propCode">IP-${i.id}</b>${i.iroda_ref ? ` · ${esc(i.iroda_ref)}` : ""} · ${esc(CityManager.helyLabel(i))}</div>
-                            <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
-                                <b>${Utils.price(i)}</b> ${AgencyPage.statuszBadge(i)}
-                                ${vezeto && i.ugynok_nev ? `<span class="small text-body-secondary"><i class="fa-regular fa-user" aria-hidden="true"></i> ${esc(i.ugynok_nev)}</span>` : ""}
-                            </div>
-                        </div>
-                    </div>
-                    <div class="propCardGrid">
-                        <div>
-                            <span class="crmColLabel">${I18n.t("propSeller")}</span>
-                            ${i.tulaj ? `<button type="button" class="btn btn-link p-0 text-start fw-semibold" data-pugyfel="${i.tulaj.id}">${esc(i.tulaj.nev)}</button>
-                                ${i.tulaj.telefon ? `<a class="small d-block" href="tel:${esc(i.tulaj.telefon)}"><i class="fa-solid fa-phone" aria-hidden="true"></i> ${esc(i.tulaj.telefon)}</a>` : ""}`
-                                : `<button type="button" class="btn btn-link btn-sm p-0 text-warning" data-pnyit="${i.id}"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> ${I18n.t("propSellerAdd")}</button>`}
-                        </div>
-                        <div>
-                            <span class="crmColLabel">${I18n.t("propBuyers")} (${V.length})</span>
-                            ${V.length ? `
-                                <div class="propFunnel">
-                                    ${Crm.VEVO_FAZIS.map(k => `<span class="pf pf-${k} ${d[k] ? "" : "zero"}" title="${esc(I18n.t("propCol_" + k))}"><b>${d[k]}</b> ${I18n.t("propColShort_" + k)}</span>`).join("")}
-                                </div>
-                                <div class="propNames small">${V.slice(0, 3).map(v => `<button type="button" class="btn btn-link btn-sm p-0" data-pugyfel="${v.id}">${esc(v.nev)}</button>`).join(", ")}${V.length > 3 ? ` <span class="text-body-secondary">+${V.length - 3}</span>` : ""}</div>`
-                                : `<span class="small text-body-secondary">${I18n.t("propNoBuyers")}</span>`}
-                        </div>
-                        <div>
-                            <span class="crmColLabel">${I18n.t("crmNextStep")}</span>
-                            ${i.kov_megtekintes ? `<span class="small fw-semibold text-success d-block"><i class="fa-regular fa-calendar-check" aria-hidden="true"></i> ${Crm.hatarido(i.kov_megtekintes)}</span>` : `<span class="small text-body-secondary d-block">${I18n.t("propNoViewing")}</span>`}
-                            ${i.ajanlat_max ? `<span class="small d-block"><i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i> ${I18n.t("propBestOffer")}: <b>${esc(Crm.penz(i.ajanlat_max.osszeg, i.ajanlat_max.penznem))}</b></span>` : ""}
-                        </div>
-                    </div>
-                    <div class="propCardActs">
-                        <button type="button" class="btn btn-sm btn-primary" data-pnyit="${i.id}"><i class="fa-solid fa-folder-open" aria-hidden="true"></i> ${I18n.t("propOpen")}</button>
-                        <button type="button" class="btn btn-sm btn-outline-primary" data-pmegt="${i.id}"><i class="fa-regular fa-calendar-plus" aria-hidden="true"></i> ${I18n.t("crmViewingShort")}</button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-pedit="${i.id}" aria-label="${esc(I18n.t("detailEdit"))}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
-                    </div>
-                </article>`;
-            };
-
-            el.innerHTML = `
-                <div class="crmPhaseTabs" role="tablist" aria-label="${esc(I18n.t("agColStatus"))}">
-                    ${[["aktiv", "agStatus_aktiv"], ["fuggo", "agStatus_fuggo"], ["eladva", "agStatus_eladva"], ["archiv", "agStatus_archiv"], ["", "crmPhaseAll"]].map(([k, l]) => `
-                        <button type="button" role="tab" class="crmPhaseTab ${f.statusz === k ? "active" : ""}" aria-selected="${f.statusz === k}" data-kst="${k}"><span>${I18n.t(l)}</span><b>${szamSt(k)}</b></button>`).join("")}
-                </div>
-                <div class="crmToolbar">
-                    <div class="crmSearchBox">
-                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                        <input type="search" class="form-control" id="propQ" placeholder="${esc(I18n.t("propSearchPh"))}" value="${esc(f.q)}" aria-label="${esc(I18n.t("propSearchPh"))}">
-                    </div>
-                </div>
-                <div class="crmChipRows">
-                    <div class="crmChipRow">
-                        <span class="crmChipLabel">${I18n.t("crmFocus")}</span>
-                        ${[["elado", "fa-key"], ["vevo", "fa-user-slash"], ["ajanlat", "fa-hand-holding-dollar"]].map(([k, ic]) => `
-                            <button type="button" class="crmChip ${f.fokusz === k ? "active" : ""}" data-kfok="${k}" aria-pressed="${f.fokusz === k}"><i class="fa-solid ${ic}" aria-hidden="true"></i> ${I18n.t("propFocus_" + k)} <b>${L.filter(i => (!f.statusz || i._st === f.statusz) && FOK[k](i)).length}</b></button>`).join("")}
-                    </div>
-                    ${vezeto && ir.ugynokok.length > 1 ? `
-                    <div class="crmChipRow">
-                        <span class="crmChipLabel">${I18n.t("agAgent")}</span>
-                        <button type="button" class="crmChip ${!f.ugynok ? "active" : ""}" data-kugy="">${I18n.t("agAnyAgent")}</button>
-                        ${ir.ugynokok.map(u => `<button type="button" class="crmChip ${f.ugynok === String(u.id) ? "active" : ""}" data-kugy="${u.id}">${esc(u.nev)}</button>`).join("")}
-                    </div>` : ""}
-                </div>
-                ${lista.length ? `<div class="propCards">${lista.map(kartya).join("")}</div>` : `
-                <div class="emptyState">
-                    <i class="fa-solid fa-house-user"></i>
-                    <h5>${I18n.t(AgencyPage.hirdetesek.length ? "currentNoResults" : "agEmpty")}</h5>
-                    ${AgencyPage.hirdetesek.length ? "" : `<p>${I18n.t("agEmptyHint")}</p>`}
-                </div>`}`;
-
-            const ujra = () => AgencyPage.ingatlanKartyak(el);
-            el.querySelectorAll("[data-kst]").forEach(b => b.onclick = () => { f.statusz = b.dataset.kst; ujra(); });
-            el.querySelectorAll("[data-kfok]").forEach(b => b.onclick = () => { f.fokusz = f.fokusz === b.dataset.kfok ? "" : b.dataset.kfok; ujra(); });
-            el.querySelectorAll("[data-kugy]").forEach(b => b.onclick = () => { f.ugynok = b.dataset.kugy; ujra(); });
-            let t = null;
-            el.querySelector("#propQ").oninput = e => { clearTimeout(t); t = setTimeout(() => { f.q = e.target.value; ujra(); const x = el.querySelector("#propQ"); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 300); };
-            el.querySelectorAll("[data-pnyit]").forEach(b => b.onclick = () => Crm.ingatlanNyit(Number(b.dataset.pnyit)));
-            el.querySelectorAll("[data-pugyfel]").forEach(b => b.onclick = () => Crm.ugyfelNyit(Number(b.dataset.pugyfel)));
-            el.querySelectorAll("[data-pmegt]").forEach(b => b.onclick = () => {
-                const i = L.find(x => x.id === Number(b.dataset.pmegt));
-                Crm.megtSzerk({ ingatlan_id: i.id, ingatlan_cim: i.cim, felelos_id: Crm.en }, ujra);
-            });
-            el.querySelectorAll("[data-pedit]").forEach(b => b.onclick = () => NewPropertyManager.startEdit({ id: Number(b.dataset.pedit) }));
-
-            // Az adatlapok bezárása után friss számok
-            if (!AgencyPage._propFigyel) {
-                AgencyPage._propFigyel = true;
-                document.addEventListener("hidden.bs.modal", e => {
-                    if (!["crmIng", "crmUgyfel", "crmMegt"].includes(e.target.id)) return;
-                    const pb = document.getElementById("propBody");
-                    if (pb && AgencyPage.tab === "hirdetesek" && AgencyPage.hNezet === "kartya" && !document.querySelector(".modal.show")) AgencyPage.ingatlanKartyak(pb);
-                });
-            }
-        }).catch(() => { el.innerHTML = `<div class="alert alert-danger">${I18n.t("alertLoadError")}</div>`; });
+        if (AgencyPage.tab === "kezeles") return AgencyPage.hirdetesTab(body);
+        Crm.mount(body, { ter: AgencyPage.iroda.id, nezet: "ingatlanok", beagyazott: true });
     }
 
     // ---------- hirdetések (kezelés) ----------
@@ -795,12 +659,6 @@ class AgencyPage {
         if (i.statusz === "fuggo" || i.ellenorzott === false) return "fuggo";
         if (i.statusz === "nem_elerheto") return "nem_elerheto";
         return "aktiv";
-    }
-
-    static statuszBadge(i) {
-        const s = AgencyPage.statuszOf(i);
-        const cls = { aktiv: "text-bg-success", archiv: "text-bg-secondary", eladva: "text-bg-danger", fuggo: "text-bg-warning", nem_elerheto: "text-bg-secondary" }[s];
-        return `<span class="badge ${cls}">${I18n.t("agStatus_" + s)}</span>`;
     }
 
     static mappak() {
@@ -847,222 +705,119 @@ class AgencyPage {
     static hirdetesTab(el) {
 
         const esc = Utils.escape;
-        const ir = AgencyPage.iroda;
-        const L = AgencyPage.hirdetesek;
-        const szam = s => L.filter(i => AgencyPage.statuszOf(i) === s).length;
-        const f = AgencyPage.szuro;
-        const mappak = AgencyPage.mappak();
-        const nincsMappa = L.filter(i => !i.iroda_mappa).length;
-
-        const ugynokNev = id => {
-            const u = ir.ugynokok.find(x => x.id === id);
-            return u ? u.nev : "";
-        };
-
+        const ir = AgencyPage.iroda, L = AgencyPage.hirdetesek, f = AgencyPage.szuro;
         const vezeto = AgencyPage.vezeto();
+        const szam = s => L.filter(i => !s || AgencyPage.statuszOf(i) === s).length;
+        const mappak = AgencyPage.mappak();
+        if (f.mappa && !mappak.some(([m]) => m === f.mappa)) f.mappa = null;
+        const val = (id, cimke, lista, most, alap = "") => `<label class="wkValaszt ${most !== alap ? "active" : ""}"><span class="visually-hidden">${I18n.t(cimke)}</span><select id="${id}">${lista.map(([k, c]) => `<option value="${esc(k)}" ${String(most) === String(k) ? "selected" : ""}>${c}</option>`).join("")}</select></label>`;
 
         el.innerHTML = `
             ${typeof AgencyFeatured !== "undefined" ? AgencyFeatured.kezeloHtml(ir, L, vezeto) : ""}
-            <div class="agStats">
-                ${[["", "agStatAll", L.length], ["aktiv", "agStatus_aktiv", szam("aktiv")], ["fuggo", "agStatus_fuggo", szam("fuggo")],
-                   ["eladva", "agStatus_eladva", szam("eladva")], ["archiv", "agStatus_archiv", szam("archiv")]]
-                    .map(([k, l, n]) => `<button type="button" class="agStat ${f.statusz === k ? "active" : ""}" data-stat="${k}"><b>${n}</b><span>${I18n.t(l)}</span></button>`).join("")}
-                <div class="agStat static"><b>${L.reduce((s, i) => s + (i.uzenet_db || 0), 0)}</b><span>${I18n.t("agStatMessages")}</span></div>
-            </div>
-
-            <div class="row g-4">
-                <div class="col-lg-3">
-                    <div class="card agFolders">
-                        <div class="card-header d-flex align-items-center justify-content-between">
-                            <h6 class="mb-0"><i class="fa-regular fa-folder"></i> ${I18n.t("agFolders")}</h6>
-                        </div>
-                        <div class="list-group list-group-flush">
-                            <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between ${f.mappa === null ? "active" : ""}" data-folder="__all">
-                                <span><i class="fa-solid fa-layer-group"></i> ${I18n.t("agAllListings")}</span><span class="badge text-bg-light">${L.length}</span>
-                            </button>
-                            ${mappak.map(([m, n]) => `
-                                <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between ${f.mappa === m ? "active" : ""}" data-folder="${esc(m)}">
-                                    <span class="text-truncate"><i class="fa-regular fa-folder"></i> ${esc(m)}</span><span class="badge text-bg-light">${n}</span>
-                                </button>`).join("")}
-                            <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between ${f.mappa === "" ? "active" : ""}" data-folder="">
-                                <span class="text-body-secondary"><i class="fa-regular fa-folder-open"></i> ${I18n.t("agNoFolder")}</span><span class="badge text-bg-light">${nincsMappa}</span>
-                            </button>
-                        </div>
-                        <div class="card-body small text-body-secondary">${I18n.t("agFoldersHelp")}</div>
+            <div class="wk">
+                <div class="wkLFej ${L.length ? "" : "nulla"}">
+                    <div class="wkEszkoz">
+                        <div class="wkValKer"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" class="form-control" id="agQ" autocomplete="off" spellcheck="false" placeholder="${esc(I18n.t("agSearchPh"))}" value="${esc(f.q)}" aria-label="${esc(I18n.t("agSearchPh"))}"></div>
+                        <button type="button" class="wkIk keret csakkicsi" data-szurok aria-expanded="false" title="${esc(I18n.t("wkFilters"))}" aria-label="${esc(I18n.t("wkFilters"))}"><i class="fa-solid fa-sliders" aria-hidden="true"></i></button>
+                        <button type="button" class="btn btn-primary csaknagy" data-uj="hirdetes"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${I18n.t("wkNewListing")}</button>
                     </div>
-                </div>
-
-                <div class="col-lg-9">
-                    <div class="agFilters">
-                        <div class="input-group input-group-sm agSearch">
-                            <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
-                            <input type="search" class="form-control" id="agQ" placeholder="${esc(I18n.t("agSearchPh"))}" value="${esc(f.q)}" aria-label="${esc(I18n.t("agSearchPh"))}">
-                        </div>
-                        ${vezeto ? `<select class="form-select form-select-sm" id="agFAgent" aria-label="${esc(I18n.t("agAgent"))}">
-                            <option value="">${I18n.t("agAnyAgent")}</option>
-                            ${ir.ugynokok.map(u => `<option value="${u.id}" ${f.ugynok === String(u.id) ? "selected" : ""}>${esc(u.nev)}</option>`).join("")}
-                            <option value="nincs" ${f.ugynok === "nincs" ? "selected" : ""}>${I18n.t("agNoAgent")}</option>
-                        </select>` : ""}
-                        <select class="form-select form-select-sm" id="agFType" aria-label="${esc(I18n.t("agType"))}">
-                            <option value="">${I18n.t("agAnyType")}</option>
-                            ${Types.LIST.map(t => `<option value="${t.key}" ${f.tipus === t.key ? "selected" : ""}>${I18n.t(t.label)}</option>`).join("")}
-                        </select>
-                        <select class="form-select form-select-sm" id="agSort" aria-label="${esc(I18n.t("agSort"))}">
-                            ${["uj", "regi", "arNo", "arCsokken", "ref", "erdeklodes"].map(k => `<option value="${k}" ${AgencyPage.rendezes === k ? "selected" : ""}>${I18n.t("agSort_" + k)}</option>`).join("")}
-                        </select>
+                    <div class="wkFulek" role="group" aria-label="${esc(I18n.t("agColStatus"))}">
+                        ${[["", "wkEveryone"], ["aktiv", "agStatus_aktiv"], ["fuggo", "agStatus_fuggo"], ["eladva", "agStatus_eladva"], ["archiv", "agStatus_archiv"]].map(([k, c]) => `<button type="button" class="wkFul ${f.statusz === k ? "active" : ""}" data-stat="${k}" aria-pressed="${f.statusz === k}">${I18n.t(c)} <b>${szam(k)}</b></button>`).join("")}
                     </div>
-
-                    ${f.figyelem ? `
-                    <div class="agFigChip">
-                        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${I18n.t("agAttn_" + f.figyelem)}
-                        <button type="button" class="btn btn-sm btn-link p-0 ms-2" id="agFigClear">${I18n.t("agFilterClear")}</button>
-                    </div>` : ""}
-
-                    <div class="agBulk" id="agBulk" hidden></div>
-
-                    <div id="agList"></div>
+                    <div class="wkSzurok"><div class="wkChipek">${f.figyelem ? `<button type="button" class="wkChip active" id="agFigClear">${I18n.t("agAttn_" + f.figyelem)} <i class="fa-solid fa-xmark" aria-hidden="true"></i><span class="visually-hidden">${I18n.t("agFilterClear")}</span></button>` : ""}</div>
+                        <div class="wkValasztok">
+                            ${val("agFFolder", "agFolders", [["__mind", I18n.t("agAllListings")], ...mappak.map(([m, n]) => [m, `${esc(m)} (${n})`]), ["", I18n.t("agNoFolder")]], f.mappa === null ? "__mind" : f.mappa, "__mind")}
+                            ${vezeto ? val("agFAgent", "agAgent", [["", I18n.t("agAnyAgent")], ...ir.ugynokok.map(u => [u.id, esc(u.nev)]), ["nincs", I18n.t("agNoAgent")]], f.ugynok) : ""}
+                            ${val("agFType", "agType", [["", I18n.t("agAnyType")], ...Types.LIST.map(t => [t.key, I18n.t(t.label)])], f.tipus)}
+                            ${val("agSort", "agSort", ["uj", "regi", "arNo", "arCsokken", "ref", "erdeklodes"].map(k => [k, I18n.t("agSort_" + k)]), AgencyPage.rendezes, "uj")}
+                        </div></div>
                 </div>
+                <div class="wkTomeg" id="agBulk" role="region" aria-label="${esc(I18n.t("wkBulk"))}" hidden></div>
+                <div class="wkLTest" id="agList"></div>
             </div>`;
 
-        // Események
         if (typeof AgencyFeatured !== "undefined") AgencyFeatured.kot(el);
-        el.querySelectorAll("[data-stat]").forEach(b => b.onclick = () => { f.statusz = b.dataset.stat; f.figyelem = ""; AgencyPage.hirdetesTab(el); });
-        const figClear = document.getElementById("agFigClear");
-        if (figClear) figClear.onclick = () => { f.figyelem = ""; AgencyPage.hirdetesTab(el); };
-        el.querySelectorAll("[data-folder]").forEach(b => b.onclick = () => {
-            f.mappa = b.dataset.folder === "__all" ? null : b.dataset.folder;
-            AgencyPage.hirdetesTab(el);
-        });
-
+        Crm.ujMenuKot(el);
+        const $ = q => el.querySelector(q), ujra = () => AgencyPage.hirdetesTab(el);
+        el.querySelectorAll("[data-stat]").forEach(b => b.onclick = () => { f.statusz = b.dataset.stat; f.figyelem = ""; ujra(); });
+        const nyitva = $(".wkSzurok"), sz = $("[data-szurok]");
+        if (AgencyPage._szNyitva) nyitva.classList.add("nyitva");
+        sz.onclick = () => { AgencyPage._szNyitva = nyitva.classList.toggle("nyitva"); sz.setAttribute("aria-expanded", String(AgencyPage._szNyitva)); };
+        if ($("#agFigClear")) $("#agFigClear").onclick = () => { f.figyelem = ""; ujra(); };
         let t = null;
-        document.getElementById("agQ").oninput = e => {
-            clearTimeout(t);
-            t = setTimeout(() => { f.q = e.target.value; AgencyPage.lista(ugynokNev); }, 200);
-        };
-        const fa = document.getElementById("agFAgent");
-        if (fa) fa.onchange = e => { f.ugynok = e.target.value; AgencyPage.lista(ugynokNev); };
-        document.getElementById("agFType").onchange = e => { f.tipus = e.target.value; AgencyPage.lista(ugynokNev); };
-        document.getElementById("agSort").onchange = e => { AgencyPage.rendezes = e.target.value; AgencyPage.lista(ugynokNev); };
-
-        AgencyPage.lista(ugynokNev);
+        $("#agQ").oninput = e => { clearTimeout(t); t = setTimeout(() => { f.q = e.target.value; AgencyPage.lista(); }, 200); };
+        $("#agFFolder").onchange = e => { f.mappa = e.target.value === "__mind" ? null : e.target.value; ujra(); };
+        if ($("#agFAgent")) $("#agFAgent").onchange = e => { f.ugynok = e.target.value; ujra(); };
+        $("#agFType").onchange = e => { f.tipus = e.target.value; ujra(); };
+        $("#agSort").onchange = e => { AgencyPage.rendezes = e.target.value; ujra(); };
+        AgencyPage.lista();
 
     }
 
-    static lista(ugynokNev) {
+    static lista() {
 
         const esc = Utils.escape;
         const box = document.getElementById("agList");
         const lista = AgencyPage.szurt();
+        const vezeto = AgencyPage.vezeto();
+        const ugynokNev = id => (AgencyPage.iroda.ugynokok.find(x => x.id === id) || {}).nev || "";
 
         // A már nem látható kijelöléseket elengedjük
         const lathato = new Set(lista.map(i => i.id));
         [...AgencyPage.kijelolt].forEach(id => { if (!lathato.has(id)) AgencyPage.kijelolt.delete(id); });
 
-        if (!AgencyPage.hirdetesek.length) {
-            box.innerHTML = `
-                <div class="emptyState">
-                    <i class="fa-solid fa-house-user"></i>
-                    <h5>${I18n.t("agEmpty")}</h5>
-                    <p>${I18n.t("agEmptyHint")}</p>
-                    <button class="btn btn-outline-primary btn-sm" id="agTakeOver"><i class="fa-solid fa-right-to-bracket"></i> ${I18n.t("agTakeOver")}</button>
-                </div>`;
-            document.getElementById("agTakeOver").onclick = () => AgencyPage.atvetel();
-            AgencyPage.bulkBar();
-            return;
-        }
-
         if (!lista.length) {
-            box.innerHTML = `<div class="emptyState"><i class="fa-solid fa-filter-circle-xmark"></i><h5>${I18n.t("currentNoResults")}</h5></div>`;
+            const ures = !AgencyPage.hirdetesek.length;
+            box.innerHTML = ures ? Crm.ures("fa-solid fa-house", I18n.t("agEmpty"), I18n.t("agEmptyHint"), `<button type="button" class="btn btn-sm btn-outline-primary" id="agTakeOver"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> ${I18n.t("agTakeOver")}</button>`)
+                : Crm.ures("fa-solid fa-filter-circle-xmark", I18n.t("currentNoResults"));
+            if (ures) document.getElementById("agTakeOver").onclick = () => AgencyPage.atvetel();
             AgencyPage.bulkBar();
             return;
         }
 
         const mind = lista.every(i => AgencyPage.kijelolt.has(i.id));
+        const sor = i => {
+            const st = AgencyPage.statuszOf(i), be = AgencyPage.kijelolt.has(i.id);
+            return `
+                <li class="wkR ${be ? "kijelolt" : ""}">
+                    <label class="c jel"><input class="form-check-input" type="checkbox" data-sel="${i.id}" ${be ? "checked" : ""}><span class="visually-hidden">${I18n.t("wkSelect")}: ${esc(i.cim || "IP-" + i.id)}</span></label>
+                    <div class="c nev">${Crm.ingKep(i)}
+                        <div><a class="wkNevL" href="#listing/${i.id}">${esc(i.cim || Types.label(i.tipus))}</a>
+                            <small>${[`IP-${i.id}`, i.iroda_ref ? esc(i.iroda_ref) : "", esc(CityManager.helyLabel(i))].filter(Boolean).join(", ")}</small>
+                            ${i.iroda_megjegyzes ? `<small><i class="fa-regular fa-note-sticky" aria-hidden="true"></i> ${esc(i.iroda_megjegyzes)}</small>` : ""}</div></div>
+                    <div class="c ugynok"><span>${vezeto ? (i.ugynok_id ? esc(ugynokNev(i.ugynok_id)) : `<span class="figyel">${I18n.t("agNoAgent")}</span>`) : ""}</span>${i.iroda_mappa ? `<small><i class="fa-regular fa-folder" aria-hidden="true"></i> ${esc(i.iroda_mappa)}</small>` : ""}</div>
+                    <div class="c ar"><b>${Utils.price(i)}</b><em class="st-${st}">${I18n.t("agStatus_" + st)}</em></div>
+                    <div class="c erd"><button type="button" class="wkSzovegGomb" data-erd="${i.id}">${I18n.f("wkNInterested", { n: i.erdeklodo_db || 0 })}</button><small title="${esc(I18n.t("agInterestHint"))}"><i class="fa-regular fa-star" aria-hidden="true"></i> ${i.kedvenc_db || 0} <i class="fa-regular fa-envelope" aria-hidden="true"></i> ${i.uzenet_db || 0}</small></div>
+                    <div class="c gomb"><button type="button" class="wkIk" data-internal="${i.id}" title="${esc(I18n.t("agInternal"))}" aria-label="${esc(I18n.t("agInternal"))}: ${esc(i.cim)}"><i class="fa-regular fa-note-sticky" aria-hidden="true"></i></button>
+                        <button type="button" class="wkIk" data-edit="${i.id}" title="${esc(I18n.t("detailEdit"))}" aria-label="${esc(I18n.t("detailEdit"))}: ${esc(i.cim)}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button></div>
+                </li>`;
+        };
 
         box.innerHTML = `
-            <div class="agTableWrap">
-                <table class="table table-hover align-middle agTable">
-                    <thead>
-                        <tr>
-                            <th class="agChk"><input class="form-check-input" type="checkbox" id="agAll" ${mind ? "checked" : ""} aria-label="${esc(I18n.t("agSelectAll"))}"></th>
-                            <th>${I18n.t("agColListing")}</th>
-                            ${AgencyPage.vezeto() ? `<th class="d-none d-md-table-cell">${I18n.t("agAgent")}</th>` : ""}
-                            <th class="d-none d-xl-table-cell">${I18n.t("agFolder")}</th>
-                            <th class="text-end">${I18n.t("detailAr")}</th>
-                            <th>${I18n.t("agColStatus")}</th>
-                            <th class="text-end"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${lista.map(i => {
-                            const foto = Utils.photoUrl(i);
-                            return `
-                            <tr class="${AgencyPage.kijelolt.has(i.id) ? "table-active" : ""}">
-                                <td class="agChk"><input class="form-check-input" type="checkbox" data-sel="${i.id}" ${AgencyPage.kijelolt.has(i.id) ? "checked" : ""} aria-label="#${i.id}"></td>
-                                <td>
-                                    <div class="d-flex align-items-center gap-2 min-w-0">
-                                        <a class="agThumb" href="#listing/${i.id}">${foto ? `<img src="${esc(foto)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : `<i class="${Types.get(i.tipus).icon}"></i>`}</a>
-                                        <div class="min-w-0">
-                                            <a href="#listing/${i.id}" class="fw-semibold d-block text-truncate agTitle">${esc(i.cim || Types.label(i.tipus))}</a>
-                                            <div class="small text-body-secondary text-truncate">
-                                                ${i.iroda_ref ? `<span class="agRef">${esc(i.iroda_ref)}</span> · ` : ""}#${i.id} · ${esc(CityManager.helyLabel(i))}
-                                            </div>
-                                            ${i.iroda_megjegyzes ? `<div class="small agNote text-truncate"><i class="fa-regular fa-note-sticky"></i> ${esc(i.iroda_megjegyzes)}</div>` : ""}
-                                        </div>
-                                    </div>
-                                </td>
-                                ${AgencyPage.vezeto() ? `<td class="d-none d-md-table-cell small">${i.ugynok_id ? esc(ugynokNev(i.ugynok_id)) : `<span class="text-body-secondary">—</span>`}</td>` : ""}
-                                <td class="d-none d-xl-table-cell">${i.iroda_mappa ? `<span class="agFolderChip"><i class="fa-regular fa-folder"></i> ${esc(i.iroda_mappa)}</span>` : ""}</td>
-                                <td class="text-end text-nowrap fw-semibold">${Utils.price(i)}</td>
-                                <td>
-                                    ${AgencyPage.statuszBadge(i)}
-                                    <div class="small text-body-secondary text-nowrap mt-1" title="${esc(I18n.t("agInterestHint"))}">
-                                        <i class="fa-regular fa-star"></i> ${i.kedvenc_db || 0} · <i class="fa-regular fa-envelope"></i> ${i.uzenet_db || 0}
-                                    </div>
-                                    <button type="button" class="btn btn-link btn-sm p-0 text-nowrap" data-erd="${i.id}"><i class="fa-solid fa-user-group" aria-hidden="true"></i> ${I18n.f("wsInterested", { n: i.erdeklodo_db || 0 })}</button>
-                                </td>
-                                <td class="text-end text-nowrap">
-                                    <button class="btn btn-sm btn-outline-secondary" data-internal="${i.id}" title="${esc(I18n.t("agInternal"))}" aria-label="${esc(I18n.t("agInternal"))}"><i class="fa-regular fa-note-sticky"></i></button>
-                                    <button class="btn btn-sm btn-outline-secondary" data-edit="${i.id}" title="${esc(I18n.t("detailEdit"))}" aria-label="${esc(I18n.t("detailEdit"))}"><i class="fa-solid fa-pen"></i></button>
-                                </td>
-                            </tr>`;
-                        }).join("")}
-                    </tbody>
-                </table>
+            <div class="wkRacs kezeles">
+                <div class="wkRFej"><label class="jel"><input class="form-check-input" type="checkbox" id="agAll" ${mind ? "checked" : ""}><span class="visually-hidden">${I18n.t("agSelectAll")}</span></label>${["agColListing", vezeto ? "agAgent" : "agFolder", "detailAr", "wkInterested", ""].map(k => `<span>${k ? I18n.t(k) : ""}</span>`).join("")}</div>
+                <ul>${lista.map(sor).join("")}</ul>
             </div>
-            <div class="small text-body-secondary">${I18n.f("agShowing", { n: lista.length, ossz: AgencyPage.hirdetesek.length })}</div>`;
+            <p class="wkApro mt-2">${I18n.f("agShowing", { n: lista.length, ossz: AgencyPage.hirdetesek.length })}</p>`;
 
         document.getElementById("agAll").onchange = e => {
             lista.forEach(i => e.target.checked ? AgencyPage.kijelolt.add(i.id) : AgencyPage.kijelolt.delete(i.id));
-            AgencyPage.lista(ugynokNev);
+            AgencyPage.lista();
         };
-
         box.querySelectorAll("[data-sel]").forEach(cb => {
             cb.onchange = () => {
                 const id = Number(cb.dataset.sel);
                 cb.checked ? AgencyPage.kijelolt.add(id) : AgencyPage.kijelolt.delete(id);
-                cb.closest("tr").classList.toggle("table-active", cb.checked);
+                cb.closest("li").classList.toggle("kijelolt", cb.checked);
                 document.getElementById("agAll").checked = lista.every(i => AgencyPage.kijelolt.has(i.id));
                 AgencyPage.bulkBar();
             };
         });
-
-        box.querySelectorAll("[data-edit]").forEach(b => {
-            b.onclick = () => NewPropertyManager.startEdit({ id: Number(b.dataset.edit) });
-        });
-
-        // Érdeklődők: kik érdeklődnek, ki a tulajdonos, megtekintések (CRM)
-        box.querySelectorAll("[data-erd]").forEach(b => {
-            b.onclick = () => {
-                Crm.ter = AgencyPage.iroda.id;
-                Crm.api("/tagok").then(v => { Crm.tagok = v.tagok || []; Crm.en = v.en; Crm.vezeto = !!v.vezeto; Crm.ingatlanNyit(Number(b.dataset.erd)); })
-                    .catch(e => alert(Crm.hiba(e)));
-            };
-        });
-
-        box.querySelectorAll("[data-internal]").forEach(b => {
-            b.onclick = () => AgencyPage.belsoAdatok(AgencyPage.hirdetesek.find(i => i.id === Number(b.dataset.internal)));
-        });
+        // szerkesztés után ide tér vissza
+        box.querySelectorAll("[data-edit]").forEach(b => { b.onclick = () => { const h = location.hash; NewPropertyManager.utana = () => { location.hash = h; }; NewPropertyManager.startEdit({ id: Number(b.dataset.edit) }); }; });
+        // Érdeklődők: az ingatlan oldala (js/crm/crmIngatlan.js)
+        box.querySelectorAll("[data-erd]").forEach(b => { b.onclick = () => Crm.ingatlanNyit(Number(b.dataset.erd)); });
+        box.querySelectorAll("[data-internal]").forEach(b => { b.onclick = () => AgencyPage.belsoAdatok(AgencyPage.hirdetesek.find(i => i.id === Number(b.dataset.internal))); });
 
         AgencyPage.bulkBar();
 
@@ -1073,486 +828,79 @@ class AgencyPage {
 
         const bar = document.getElementById("agBulk");
         if (!bar) return;
-
         const n = AgencyPage.kijelolt.size;
         bar.hidden = !n;
         if (!n) return;
 
         const esc = Utils.escape;
         const ir = AgencyPage.iroda;
+        const muv = (k, ikon, c, o = "") => `<button type="button" class="btn btn-sm btn-outline-primary ${o}" data-bulk="${k}"><i class="${ikon}" aria-hidden="true"></i> ${I18n.t(c)}</button>`;
 
         bar.innerHTML = `
             <b>${I18n.f("agSelected", { n })}</b>
-            ${AgencyPage.vezeto() ? `<div class="agBulkGroup">
-                <select class="form-select form-select-sm" id="agBulkAgent" aria-label="${esc(I18n.t("agAssignAgent"))}">
-                    <option value="">${I18n.t("agAssignAgent")}…</option>
-                    ${ir.ugynokok.map(u => `<option value="${u.id}">${esc(u.nev)}</option>`).join("")}
-                    <option value="0">— ${I18n.t("agNoAgent")}</option>
-                </select>
-            </div>` : ""}
-            <div class="agBulkGroup">
-                <input class="form-control form-control-sm" id="agBulkFolder" list="agFolderList" placeholder="${esc(I18n.t("agMoveToFolder"))}" aria-label="${esc(I18n.t("agMoveToFolder"))}">
-                <datalist id="agFolderList">${AgencyPage.mappak().map(([m]) => `<option value="${esc(m)}">`).join("")}</datalist>
-                <button class="btn btn-sm btn-outline-primary" id="agBulkFolderGo"><i class="fa-regular fa-folder"></i></button>
-            </div>
-            <div class="agBulkGroup">
-                <button class="btn btn-sm btn-outline-secondary" data-bulk="archival"><i class="fa-solid fa-box-archive"></i> ${I18n.t("agArchive")}</button>
-                <button class="btn btn-sm btn-outline-success" data-bulk="aktival"><i class="fa-solid fa-rotate-left"></i> ${I18n.t("agActivate")}</button>
-                <button class="btn btn-sm btn-outline-danger" data-bulk="eladva"><i class="fa-solid fa-handshake"></i> ${I18n.t("agMarkSold")}</button>
-                <button class="btn btn-sm btn-outline-secondary" data-bulk="nem_eladva">${I18n.t("agUnmarkSold")}</button>
-                <button class="btn btn-sm btn-danger" data-bulk="torles" aria-label="${esc(I18n.t("detailDelete"))}"><i class="fa-solid fa-trash"></i></button>
-            </div>
-            <button class="btn btn-sm btn-link ms-auto" id="agBulkClear">${I18n.t("agClearSel")}</button>`;
+            ${AgencyPage.vezeto() ? `<label class="wkValaszt"><span class="visually-hidden">${I18n.t("agAssignAgent")}</span><select id="agBulkAgent"><option value="">${I18n.t("agAssignAgent")}…</option>${ir.ugynokok.map(u => `<option value="${u.id}">${esc(u.nev)}</option>`).join("")}<option value="0">${I18n.t("agNoAgent")}</option></select></label>` : ""}
+            <form class="input-group input-group-sm" id="agBulkFolderF"><input class="form-control" id="agBulkFolder" list="agFolderList" maxlength="60" placeholder="${esc(I18n.t("agMoveToFolder"))}" aria-label="${esc(I18n.t("agMoveToFolder"))}"><datalist id="agFolderList">${AgencyPage.mappak().map(([m]) => `<option value="${esc(m)}">`).join("")}</datalist><button type="submit" class="btn btn-outline-primary" aria-label="${esc(I18n.t("agMoveToFolder"))}"><i class="fa-regular fa-folder" aria-hidden="true"></i></button></form>
+            ${muv("archival", "fa-solid fa-box-archive", "agArchive")}${muv("aktival", "fa-solid fa-rotate-left", "agActivate")}${muv("eladva", "fa-solid fa-handshake", "agMarkSold")}${muv("nem_eladva", "fa-solid fa-xmark", "agUnmarkSold")}${muv("torles", "fa-regular fa-trash-can", "detailDelete", "veszely")}
+            <button type="button" class="wkSzovegGomb" id="agBulkClear">${I18n.t("agClearSel")}</button>`;
 
-        const futtat = (muvelet, ertek) => {
-            if (muvelet === "torles" && !confirm(I18n.f("agDeleteConfirm", { n }))) return;
+        const futtat = (muvelet, ertek) => (muvelet === "torles" ? Crm.kerdez(I18n.f("agDeleteConfirm", { n }), { ok: I18n.t("detailDelete"), veszely: true }) : Promise.resolve(true)).then(ok => {
+            if (!ok) return;
             AgencyPage.api(`/api/irodak/${ir.id}/hirdetesek`, "PATCH", { ids: [...AgencyPage.kijelolt], muvelet, ertek })
                 .then(v => {
-                    Utils.toast(I18n.f("agBulkDone", { n: v.db }));
+                    Crm.jelez(I18n.f("agBulkDone", { n: v.db }));
                     if (muvelet === "torles") AgencyPage.kijelolt.clear();
                     DataManager.init();
-                    AgencyPage.show(String(ir.id));
+                    return AgencyPage.hirdetesFrissit().then(() => AgencyPage.nezet());
                 })
-                .catch(e => alert(AgencyPage.hibaSzoveg(e)));
-        };
+                .catch(e => Crm.jelez(AgencyPage.hibaSzoveg(e), { hiba: true }));
+        });
 
         const ba = document.getElementById("agBulkAgent");
         if (ba) ba.onchange = e => { if (e.target.value !== "") futtat("ugynok", Number(e.target.value) || null); };
-        document.getElementById("agBulkFolderGo").onclick = () => futtat("mappa", document.getElementById("agBulkFolder").value.trim());
-        document.getElementById("agBulkFolder").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); futtat("mappa", e.target.value.trim()); } };
+        document.getElementById("agBulkFolderF").onsubmit = e => { e.preventDefault(); futtat("mappa", document.getElementById("agBulkFolder").value.trim()); };
         bar.querySelectorAll("[data-bulk]").forEach(b => b.onclick = () => futtat(b.dataset.bulk));
-        document.getElementById("agBulkClear").onclick = () => {
-            AgencyPage.kijelolt.clear();
-            AgencyPage.hirdetesTab(document.getElementById("propBody") || document.getElementById("agBody"));
-        };
+        document.getElementById("agBulkClear").onclick = () => { AgencyPage.kijelolt.clear(); AgencyPage.lista(); };
 
     }
 
     // Belső adatok egy hirdetéshez: hivatkozási szám, mappa, ügynök, megjegyzés
-    static belsoAdatok(i) {
-
-        const esc = Utils.escape;
-        const ir = AgencyPage.iroda;
-
-        let el = document.getElementById("agInternalModal");
-        if (!el) {
-            el = document.createElement("div");
-            el.id = "agInternalModal";
-            el.className = "modal fade";
-            el.tabIndex = -1;
-            el.innerHTML = `<div class="modal-dialog modal-dialog-centered"><div class="modal-content"></div></div>`;
-            document.body.appendChild(el);
-        }
-
-        el.querySelector(".modal-content").innerHTML = `
-            <div class="modal-header">
-                <h5 class="modal-title text-truncate"><i class="fa-regular fa-note-sticky"></i> ${esc(i.cim || Types.label(i.tipus))}</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${I18n.t("close")}"></button>
-            </div>
-            <div class="modal-body">
-                <p class="small text-body-secondary">${I18n.t("agInternalHelp")}</p>
-                <div class="row g-3">
-                    <div class="col-6">
-                        <label class="form-label" for="aiRef">${I18n.t("agRef")}</label>
-                        <input class="form-control" id="aiRef" maxlength="40" value="${esc(i.iroda_ref || "")}">
-                    </div>
-                    <div class="col-6">
-                        <label class="form-label" for="aiFolder">${I18n.t("agFolder")}</label>
-                        <input class="form-control" id="aiFolder" maxlength="60" list="aiFolderList" value="${esc(i.iroda_mappa || "")}">
-                        <datalist id="aiFolderList">${AgencyPage.mappak().map(([m]) => `<option value="${esc(m)}">`).join("")}</datalist>
-                    </div>
-                    <div class="col-12" ${AgencyPage.vezeto() ? "" : "hidden"}>
-                        <label class="form-label" for="aiAgent">${I18n.t("agAgent")}</label>
-                        <select class="form-select" id="aiAgent">
-                            <option value="">— ${I18n.t("agNoAgent")}</option>
-                            ${ir.ugynokok.map(u => `<option value="${u.id}" ${u.id === i.ugynok_id ? "selected" : ""}>${esc(u.nev)}</option>`).join("")}
-                        </select>
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label" for="aiNote">${I18n.t("agNote")}</label>
-                        <textarea class="form-control" id="aiNote" rows="3" maxlength="2000">${esc(i.iroda_megjegyzes || "")}</textarea>
-                    </div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${I18n.t("cancel")}</button>
-                <button type="button" class="btn btn-primary" id="aiSave">${I18n.t("save")}</button>
-            </div>`;
-
-        const modal = bootstrap.Modal.getOrCreateInstance(el);
-
-        document.getElementById("aiSave").onclick = () => {
-            const body = {
-                iroda_ref: document.getElementById("aiRef").value,
-                iroda_mappa: document.getElementById("aiFolder").value,
-                ugynok_id: document.getElementById("aiAgent").value || null,
-                iroda_megjegyzes: document.getElementById("aiNote").value
-            };
-            AgencyPage.api(`/api/irodak/${ir.id}/hirdetesek/${i.id}`, "PUT", body)
-                .then(() => {
-                    Object.assign(i, body, { ugynok_id: body.ugynok_id ? Number(body.ugynok_id) : null });
-                    modal.hide();
-                    AgencyPage.hirdetesTab(document.getElementById("propBody") || document.getElementById("agBody"));
-                })
-                .catch(e => alert(AgencyPage.hibaSzoveg(e)));
-        };
-
-        modal.show();
-
+    static belsoAdatok(i, utana) {
+        const esc = Utils.escape, ir = AgencyPage.iroda, vezeto = AgencyPage.vezeto();
+        const a = Crm.ablak("agInternalModal", {
+            cim: I18n.t("agInternal"),
+            test: `
+                <p class="wkApro">${esc(i.cim || Types.label(i.tipus))}. ${I18n.t("agInternalHelp")}</p>
+                <div class="wkUrlap">
+                    <div class="wkMezo"><label for="aiRef">${I18n.t("agRef")}</label><input class="form-control" id="aiRef" maxlength="40" autocomplete="off" value="${esc(i.iroda_ref || "")}"></div>
+                    <div class="wkMezo"><label for="aiFolder">${I18n.t("agFolder")}</label><input class="form-control" id="aiFolder" maxlength="60" list="aiFolderList" autocomplete="off" value="${esc(i.iroda_mappa || "")}"><datalist id="aiFolderList">${AgencyPage.mappak().map(([m]) => `<option value="${esc(m)}">`).join("")}</datalist></div>
+                    ${vezeto ? `<div class="wkMezo teli"><label for="aiAgent">${I18n.t("agAgent")}</label><select class="form-select" id="aiAgent"><option value="">${I18n.t("agNoAgent")}</option>${ir.ugynokok.map(u => `<option value="${u.id}" ${u.id === i.ugynok_id ? "selected" : ""}>${esc(u.nev)}</option>`).join("")}</select></div>` : ""}
+                    <div class="wkMezo teli"><label for="aiNote">${I18n.t("agNote")}</label><textarea class="form-control" id="aiNote" rows="3" maxlength="2000">${esc(i.iroda_megjegyzes || "")}</textarea></div>
+                </div>${Crm.hibaSor()}`,
+            lab: Crm.mentGomb(),
+            form: () => {
+                const adat = { iroda_ref: a.$("#aiRef").value, iroda_mappa: a.$("#aiFolder").value, ugynok_id: vezeto ? a.$("#aiAgent").value || null : i.ugynok_id || null, iroda_megjegyzes: a.$("#aiNote").value };
+                a.$("#wkMent").disabled = true;
+                AgencyPage.api(`/api/irodak/${ir.id}/hirdetesek/${i.id}`, "PUT", adat).then(() => {
+                    Object.assign(i, adat, { ugynok_id: adat.ugynok_id ? Number(adat.ugynok_id) : null });
+                    a.modal.hide();
+                    Crm.jelez(I18n.t("crmSaved"));
+                    if (utana) utana(); else AgencyPage.hirdetesTab(document.getElementById("propBody"));
+                }).catch(e => { a.$("#wkMent").disabled = false; a.$("#wkHiba").textContent = AgencyPage.hibaSzoveg(e); a.$("#wkHiba").hidden = false; });
+            }
+        });
     }
 
     static atvetel() {
-        if (!confirm(I18n.t("agTakeOverConfirm"))) return;
-        AgencyPage.api(`/api/irodak/${AgencyPage.iroda.id}/atvetel`, "POST", {})
-            .then(v => {
-                Utils.toast(I18n.f("agTakeOverDone", { n: v.db }));
+        Crm.kerdez(I18n.t("agTakeOverConfirm"), { ok: I18n.t("agTakeOver") }).then(ok => {
+            if (!ok) return;
+            AgencyPage.api(`/api/irodak/${AgencyPage.iroda.id}/atvetel`, "POST", {}).then(v => {
+                Crm.jelez(I18n.f("agTakeOverDone", { n: v.db }));
                 DataManager.init();
-                AgencyPage.show(String(AgencyPage.iroda.id));
-            })
-            .catch(e => alert(AgencyPage.hibaSzoveg(e)));
+                AgencyPage.hirdetesFrissit().then(() => AgencyPage.nezet());
+            }).catch(e => Crm.jelez(AgencyPage.hibaSzoveg(e), { hiba: true }));
+        });
     }
 
-    // ---------- ügynökök ----------
-
-    // ---------- csapat (ügynökök + belépés) ----------
-    //  Egy lista: minden ügynöknek kártyája van (ez látszik a hirdetésen), és kaphat
-    //  belépést (meghívó e-mailben – akkor is, ha még nincs fiókja). A belépők száma a
-    //  csomagtól függ. Az ügynök itt csak a saját kártyáját látja (Profilom).
-
-    static csapatTab(el, vezeto) {
-
-        const esc = Utils.escape;
-        const ir = AgencyPage.iroda;
-        el.innerHTML = `<div class="emptyState"><div class="spinner-border text-primary"></div></div>`;
-
-        AgencyPage.api(`/api/irodak/${ir.id}/csapat`).then(d => {
-
-            const h = d.hely || {};
-            const tele = h.limit !== null && h.limit !== undefined && h.foglalt >= h.limit;
-            const allapot = a => ({
-                belepes: `<span class="badge ${a.szerep === "vezeto" ? "text-bg-primary" : "text-bg-success"}">${I18n.t(a.szerep === "vezeto" ? "agRoleManager" : "wsRoleAgent")}</span>`,
-                meghivott: `<span class="badge text-bg-warning">${I18n.t("wsInvited")}</span>`,
-                kapcsolattarto: `<span class="badge text-bg-light">${I18n.t("wsContactOnly")}</span>`
-            })[a.allapot];
-
-            const kartya = a => `
-                <div class="col-md-6 col-xl-4">
-                    <div class="card h-100 wsAgent ${a.aktiv ? "" : "opacity-50"}">
-                        <div class="card-body">
-                            <div class="d-flex align-items-start gap-3">
-                                <span class="accAvatar small">${esc((a.nev || "?").slice(0, 1).toUpperCase())}</span>
-                                <div class="min-w-0 flex-fill">
-                                    <b class="d-block text-truncate">${esc(a.nev)}</b>
-                                    <div class="mt-1">${allapot(a)}${a.aktiv ? "" : ` <span class="badge text-bg-secondary">${I18n.t("agInactive")}</span>`}</div>
-                                </div>
-                            </div>
-                            <div class="small mt-2">
-                                ${a.szakterulet || a.terulet ? `<div class="fw-semibold"><i class="fa-solid fa-briefcase fa-fw" aria-hidden="true"></i> ${esc([a.szakterulet, a.terulet].filter(Boolean).join(" · "))}</div>` : ""}
-                                ${a.telefon ? `<div><i class="fa-solid fa-phone fa-fw" aria-hidden="true"></i> ${esc(a.telefon)}</div>` : ""}
-                                ${a.email ? `<div class="text-truncate"><i class="fa-regular fa-envelope fa-fw" aria-hidden="true"></i> ${esc(a.email)}</div>` : ""}
-                            </div>
-                            <div class="wsAgentStats small text-body-secondary mt-2">
-                                <span><i class="fa-solid fa-house-user" aria-hidden="true"></i> ${I18n.f("wsAgentListings", { n: a.hirdetes_db || 0 })}</span>
-                                ${a.user_id ? `<span><i class="fa-solid fa-address-book" aria-hidden="true"></i> ${I18n.f("wsAgentClients", { n: a.ugyfel_db || 0 })}</span>` : ""}
-                            </div>
-                            ${a.allapot === "kapcsolattarto" && vezeto ? `<p class="small text-body-secondary mt-2 mb-0">${I18n.t("wsContactOnlyHint")}</p>` : ""}
-                            ${a.allapot === "meghivott" ? `<p class="small text-body-secondary mt-2 mb-0">${I18n.t("wsInvitedHint")}</p>` : ""}
-                            <div class="d-flex flex-wrap gap-2 mt-3">
-                                <button class="btn btn-sm btn-outline-secondary" data-cedit="${a.id}"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${I18n.t("detailEdit")}</button>
-                                ${vezeto && a.allapot === "kapcsolattarto" ? `<button class="btn btn-sm btn-outline-primary" data-cinv="${a.id}" ${tele ? `title="${esc(I18n.t("wsSeatFull"))}"` : ""}><i class="fa-solid fa-key" aria-hidden="true"></i> ${I18n.t("wsGiveAccess")}</button>` : ""}
-                                ${vezeto && a.allapot === "meghivott" ? `<button class="btn btn-sm btn-outline-primary" data-cinv="${a.id}"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> ${I18n.t("wsResend")}</button>` : ""}
-                                ${vezeto && a.allapot !== "kapcsolattarto" && a.user_id !== AuthManager.user.id ? `<button class="btn btn-sm btn-outline-secondary" data-crevoke="${a.id}">${I18n.t("wsRevoke")}</button>` : ""}
-                                ${vezeto && a.user_id !== AuthManager.user.id ? `<button class="btn btn-sm btn-outline-danger" data-cdel="${a.id}" aria-label="${esc(I18n.t("detailDelete"))}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>` : ""}
-                                ${!vezeto && a.user_id === AuthManager.user.id ? `<button class="btn btn-sm btn-outline-danger" data-cleave="${a.id}"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> ${I18n.t("agLeave")}</button>` : ""}
-                            </div>
-                        </div>
-                    </div>
-                </div>`;
-
-            el.innerHTML = `
-                ${vezeto ? `
-                <div class="card wsSeats mb-4">
-                    <div class="card-body d-flex flex-wrap align-items-center gap-3">
-                        <i class="fa-solid fa-users fs-3 text-primary" aria-hidden="true"></i>
-                        <div class="flex-fill">
-                            <b>${h.limit === null || h.limit === undefined ? I18n.f("wsSeatsUnlimited", { n: h.foglalt || 0 }) : I18n.f("wsSeatsUsed", { n: h.foglalt, m: h.limit })}</b>
-                            ${h.limit !== null && h.limit !== undefined ? `<div class="progress mt-2" role="progressbar" aria-valuenow="${h.foglalt}" aria-valuemin="0" aria-valuemax="${h.limit}" style="height:6px"><div class="progress-bar ${tele ? "bg-warning" : ""}" style="width:${Math.min(100, Math.round(h.foglalt / Math.max(1, h.limit) * 100))}%"></div></div>` : ""}
-                            <div class="small text-body-secondary mt-1">${I18n.t("wsSeatsHelp")}</div>
-                        </div>
-                        ${h.limit !== null && h.limit !== undefined ? `<a class="btn btn-sm ${tele ? "btn-primary" : "btn-outline-primary"}" href="#csomagok/iroda"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> ${I18n.t("wsSeatsExpand")}</a>` : ""}
-                    </div>
-                </div>` : ""}
-
-                <div class="row g-3 mb-4">${d.csapat.map(kartya).join("")}</div>
-
-                ${d.regi_meghivok && d.regi_meghivok.length ? `
-                <div class="card mb-4">
-                    <div class="card-header"><h6 class="mb-0">${I18n.t("wsOldInvites")}</h6></div>
-                    <ul class="list-group list-group-flush">
-                        ${d.regi_meghivok.map(m => `<li class="list-group-item d-flex align-items-center gap-2"><span class="flex-fill">${esc(m.nev || "")} <span class="small text-body-secondary">${esc(m.email || "")}</span></span>
-                            <button class="btn btn-sm btn-outline-danger" data-oldinv="${m.user_id}">${I18n.t("agInviteCancel")}</button></li>`).join("")}
-                    </ul>
-                </div>` : ""}
-
-                ${vezeto ? `
-                <form class="card" id="wsAddAgent" novalidate>
-                    <div class="card-header"><h6 class="mb-0"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> ${I18n.t("agAddAgent")}</h6></div>
-                    <div class="card-body">
-                        <div class="row g-2">
-                            <div class="col-md-4"><label class="form-label small mb-1" for="waNev">${I18n.t("authName")} *</label><input class="form-control" id="waNev" required maxlength="100"></div>
-                            <div class="col-md-3"><label class="form-label small mb-1" for="waTel">${I18n.t("accPhone")}</label><input class="form-control" id="waTel" type="tel" maxlength="40"></div>
-                            <div class="col-md-5"><label class="form-label small mb-1" for="waEmail">${I18n.t("authEmail")}</label><input class="form-control" id="waEmail" type="email" maxlength="160"></div>
-                        </div>
-                        <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox" id="waBelep" ${tele ? "" : "checked"}>
-                                <label class="form-check-label" for="waBelep">${I18n.t("wsGetsAccess")}</label>
-                            </div>
-                            <select class="form-select form-select-sm w-auto" id="waSzerep" aria-label="${esc(I18n.t("agRole"))}">
-                                <option value="tag">${I18n.t("wsRoleAgent")}</option>
-                                <option value="vezeto">${I18n.t("agRoleManager")}</option>
-                            </select>
-                            <button class="btn btn-primary ms-auto" type="submit">${I18n.t("agAdd")}</button>
-                        </div>
-                        <div class="form-text">${I18n.t("wsAddHelp")}</div>
-                        <div class="alert alert-danger small py-2 mt-2" id="waHiba" hidden></div>
-                    </div>
-                </form>` : ""}`;
-
-            const ujra = () => AgencyPage.csapatTab(el, vezeto);
-            const hibaUzenet = e => e.kod === "seat_limit" ? I18n.f("wsErrSeat", { m: e.limit || "?" }) : AgencyPage.hibaSzoveg(e);
-            const add = el.querySelector("#wsAddAgent");
-            if (add) add.onsubmit = e => {
-                e.preventDefault();
-                const $ = q => add.querySelector(q);
-                const hiba = $("#waHiba"); hiba.hidden = true;
-                if (!$("#waNev").value.trim()) { $("#waNev").classList.add("is-invalid"); return; }
-                if ($("#waBelep").checked && !$("#waEmail").value.trim()) { hiba.textContent = I18n.t("wsErrEmail"); hiba.hidden = false; return; }
-                AgencyPage.api(`/api/irodak/${ir.id}/csapat`, "POST", { nev: $("#waNev").value, telefon: $("#waTel").value, email: $("#waEmail").value, belepes: $("#waBelep").checked, szerep: $("#waSzerep").value })
-                    .then(v => { Utils.toast(I18n.t($("#waBelep").checked ? (v.regisztralt ? "wsInviteSentReg" : "wsInviteSentNew") : "alertSaveSuccess")); ujra(); })
-                    .catch(err => { hiba.textContent = hibaUzenet(err); hiba.hidden = false; });
-            };
-            const a = id => d.csapat.find(x => x.id === Number(id));
-            el.querySelectorAll("[data-cinv]").forEach(b => b.onclick = () => {
-                const x = a(b.dataset.cinv);
-                if (!x.email) { alert(I18n.t("wsErrEmail")); return AgencyPage.csapatSzerk(x, vezeto, ujra); }
-                AgencyPage.api(`/api/irodak/${ir.id}/csapat/${x.id}/meghivo`, "POST", {})
-                    .then(v => { Utils.toast(I18n.t(v.regisztralt ? "wsInviteSentReg" : "wsInviteSentNew")); ujra(); })
-                    .catch(err => alert(hibaUzenet(err)));
-            });
-            el.querySelectorAll("[data-crevoke]").forEach(b => b.onclick = () => {
-                const x = a(b.dataset.crevoke);
-                if (!confirm(I18n.f("wsRevokeConfirm", { nev: x.nev }))) return;
-                AgencyPage.api(`/api/irodak/${ir.id}/csapat/${x.id}/megvon`, "POST", {}).then(ujra).catch(err => alert(AgencyPage.hibaSzoveg(err)));
-            });
-            el.querySelectorAll("[data-cdel]").forEach(b => b.onclick = () => {
-                const x = a(b.dataset.cdel);
-                if (!confirm(I18n.f("wsDeleteConfirm", { nev: x.nev }))) return;
-                AgencyPage.api(`/api/irodak/${ir.id}/csapat/${x.id}`, "DELETE").then(() => AgencyPage.show(`${ir.id}:csapat`)).catch(err => alert(AgencyPage.hibaSzoveg(err)));
-            });
-            el.querySelectorAll("[data-cleave]").forEach(b => b.onclick = () => {
-                if (!confirm(I18n.t("agLeaveConfirm"))) return;
-                AgencyPage.api(`/api/irodak/${ir.id}/csapat/${b.dataset.cleave}/megvon`, "POST", {})
-                    .then(() => AuthManager.refresh()).then(() => { document.body.classList.remove("wsMode"); location.hash = "#fiok"; })
-                    .catch(err => alert(AgencyPage.hibaSzoveg(err)));
-            });
-            el.querySelectorAll("[data-cedit]").forEach(b => b.onclick = () => AgencyPage.csapatSzerk(a(b.dataset.cedit), vezeto, ujra));
-            el.querySelectorAll("[data-oldinv]").forEach(b => b.onclick = () => {
-                if (!confirm(I18n.t("agInviteCancelConfirm"))) return;
-                AgencyPage.api(`/api/irodak/${ir.id}/tagok/${b.dataset.oldinv}`, "DELETE").then(ujra).catch(err => alert(AgencyPage.hibaSzoveg(err)));
-            });
-
-        }).catch(err => { el.innerHTML = `<div class="alert alert-danger">${AgencyPage.hibaSzoveg(err)}</div>`; });
-
-    }
-
-    static csapatSzerk(a, vezeto, utana) {
-        const ir = AgencyPage.iroda;
-        const esc = Utils.escape;
-        const { tartalom, modal } = Svc.modal("wsAgentEdit", "");
-        tartalom.innerHTML = `
-            <div class="modal-header">
-                <h5 class="modal-title">${esc(a.nev)}</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${esc(I18n.t("close"))}"></button>
-            </div>
-            <form class="modal-body" id="wsAeF" novalidate>
-                <p class="small text-body-secondary">${I18n.t("wsEditHelp")}</p>
-                <label class="form-label small mb-1" for="weNev">${I18n.t("authName")}</label>
-                <input class="form-control mb-2" id="weNev" maxlength="100" value="${esc(a.nev)}">
-                <label class="form-label small mb-1" for="weTel">${I18n.t("accPhone")}</label>
-                <input class="form-control mb-2" id="weTel" type="tel" maxlength="40" value="${esc(a.telefon || "")}">
-                <label class="form-label small mb-1" for="weEmail">${I18n.t("authEmail")}</label>
-                <input class="form-control mb-3" id="weEmail" type="email" maxlength="160" value="${esc(a.email || "")}">
-                <div class="row g-2 mb-1">
-                    <div class="col-sm-6"><label class="form-label small mb-1" for="weSzak">${I18n.t("wsSpec")}</label>
-                        <input class="form-control" id="weSzak" maxlength="120" value="${esc(a.szakterulet || "")}" placeholder="${esc(I18n.t("wsSpecPh"))}" ${vezeto ? "" : "disabled"}></div>
-                    <div class="col-sm-6"><label class="form-label small mb-1" for="weTer">${I18n.t("wsArea")}</label>
-                        <input class="form-control" id="weTer" maxlength="160" value="${esc(a.terulet || "")}" placeholder="${esc(I18n.t("wsAreaPh"))}" ${vezeto ? "" : "disabled"}></div>
-                </div>
-                <p class="small text-body-secondary mb-3">${I18n.t(vezeto ? "wsSpecHelp" : "wsSpecHelpAgent")}</p>
-                ${vezeto && a.allapot !== "kapcsolattarto" ? `
-                <label class="form-label small mb-1" for="weSzerep">${I18n.t("agRole")}</label>
-                <select class="form-select mb-3" id="weSzerep">
-                    <option value="tag" ${(a.szerep || a.meghivo_szerep) !== "vezeto" ? "selected" : ""}>${I18n.t("wsRoleAgent")}</option>
-                    <option value="vezeto" ${(a.szerep || a.meghivo_szerep) === "vezeto" ? "selected" : ""}>${I18n.t("agRoleManager")}</option>
-                </select>
-                <p class="small text-body-secondary">${I18n.t("wsRoleHelp")}</p>` : ""}
-                ${vezeto ? `
-                <div class="form-check form-switch">
-                    <input class="form-check-input" type="checkbox" id="weAktiv" ${a.aktiv ? "checked" : ""}>
-                    <label class="form-check-label small" for="weAktiv">${I18n.t("agActiveAgent")}</label>
-                </div>` : ""}
-            </form>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${I18n.t("cancel")}</button>
-                <button type="submit" class="btn btn-primary" form="wsAeF">${I18n.t("save")}</button>
-            </div>`;
-        modal.show();
-        const $ = q => tartalom.querySelector(q);
-        $("#wsAeF").onsubmit = e => {
-            e.preventDefault();
-            AgencyPage.api(`/api/irodak/${ir.id}/csapat/${a.id}`, "PUT", {
-                nev: $("#weNev").value, telefon: $("#weTel").value, email: $("#weEmail").value,
-                ...(vezeto ? { szakterulet: $("#weSzak").value, terulet: $("#weTer").value } : {}),
-                aktiv: $("#weAktiv") ? $("#weAktiv").checked : true, szerep: $("#weSzerep") ? $("#weSzerep").value : undefined
-            }).then(() => { modal.hide(); AuthManager.refresh(); utana(); }).catch(err => alert(AgencyPage.hibaSzoveg(err)));
-        };
-    }
-
-    // ---------- iroda és csomag (a vezetőnek) ----------
-
-    static irodaTab(el) {
-        const ir = AgencyPage.iroda;
-        const c = ir.csomag || {};
-        el.innerHTML = `
-            <div class="card wsPlan mb-4">
-                <div class="card-body d-flex flex-wrap align-items-center gap-3">
-                    <i class="fa-solid fa-box fs-3 text-primary" aria-hidden="true"></i>
-                    <div class="flex-fill">
-                        <b>${I18n.t(c.kell ? (c.aktiv ? "wsPlanActive" : "wsPlanNone") : "wsPlanFree")}</b>
-                        <div class="small text-body-secondary" id="wsPlanSeats">${I18n.t("wsPlanHelp")}</div>
-                    </div>
-                    <a class="btn btn-sm btn-outline-secondary" href="#fiok/csomag"><i class="fa-solid fa-receipt" aria-hidden="true"></i> ${I18n.t("wsPlanBilling")}</a>
-                    <a class="btn btn-sm btn-primary" href="#csomagok/iroda"><i class="fa-solid fa-arrow-up-right-dots" aria-hidden="true"></i> ${I18n.t("wsPlanChange")}</a>
-                </div>
-            </div>
-            <div id="wsDetails"></div>`;
-        AgencyPage.api(`/api/irodak/${ir.id}/csapat`).then(d => {
-            const h = d.hely || {};
-            const t = el.querySelector("#wsPlanSeats");
-            if (t) t.textContent = h.limit === null || h.limit === undefined ? I18n.f("wsSeatsUnlimited", { n: h.foglalt || 0 }) : I18n.f("wsSeatsUsed", { n: h.foglalt, m: h.limit });
-        }).catch(() => { });
-        AgencyPage.adatTab(el.querySelector("#wsDetails"), true);
-    }
-
-    // ---------- adatok ----------
-
-    static adatTab(el, vezeto) {
-
-        const ir = AgencyPage.iroda;
-
-        if (!vezeto) {
-            el.innerHTML = `<div class="alert alert-light">${I18n.t("agOnlyManager")}</div>`;
-            return;
-        }
-
-        el.innerHTML = `
-            <div class="row g-4">
-                <div class="col-lg-8">
-                    <form class="card" id="agEdit">
-                        <div class="card-body">
-                            ${AgencyPage.adatUrlap(ir)}
-                            ${ir.statusz === "jovahagyva" ? `<p class="small text-body-secondary mt-3 mb-0"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${I18n.t("agReapproveNote")}</p>` : ""}
-                            <div class="accMsg alert small py-2 mt-3" hidden></div>
-                            <div class="text-end mt-3"><button class="btn btn-primary" type="submit">${I18n.t("save")}</button></div>
-                        </div>
-                    </form>
-                </div>
-                <div class="col-lg-4">
-                    <div class="card mb-4">
-                        <div class="card-header"><h6 class="mb-0"><i class="fa-regular fa-image" aria-hidden="true"></i> ${I18n.t("agLogoTitle")}</h6></div>
-                        <div class="card-body">
-                            <div class="d-flex align-items-center gap-3 mb-3">
-                                <div id="agLogoPreview">${AgencyUI.logo(ir, "lg")}</div>
-                                <p class="small text-body-secondary mb-0">${I18n.t("agLogoHelp")}</p>
-                            </div>
-                            <div class="d-flex flex-wrap gap-2">
-                                <label class="btn btn-outline-primary btn-sm mb-0">
-                                    <i class="fa-solid fa-upload" aria-hidden="true"></i> ${I18n.t("agLogoUpload")}
-                                    <input type="file" accept="image/png,image/jpeg,image/webp" id="agLogoFile" hidden>
-                                </label>
-                                ${ir.van_logo ? `<button type="button" class="btn btn-outline-secondary btn-sm" id="agLogoDel">${I18n.t("agLogoRemove")}</button>` : ""}
-                            </div>
-                        </div>
-                    </div>
-                    ${ir.cui || ir.hivatalos_nev ? `
-                    <div class="card mb-4">
-                        <div class="card-header"><h6 class="mb-0"><i class="fa-solid fa-building-columns" aria-hidden="true"></i> ${I18n.t("agCompanyInfo")}</h6></div>
-                        <div class="card-body small">
-                            <dl class="anafList mb-0">
-                                ${ir.hivatalos_nev ? `<dt>${I18n.t("agOfficialName")}</dt><dd>${Utils.escape(ir.hivatalos_nev)}</dd>` : ""}
-                                ${ir.cui ? `<dt>${I18n.t("anafCui")}</dt><dd>${Utils.escape(ir.cui)}</dd>` : ""}
-                                ${ir.hivatalos_cim ? `<dt>${I18n.t("anafAddress")}</dt><dd>${Utils.escape(ir.hivatalos_cim)}</dd>` : ""}
-                                ${ir.caen ? `<dt>${I18n.t("anafCaen")}</dt><dd>${Utils.escape(ir.caen)}${AgencyAnaf.caenNev(ir.caen) ? " – " + Utils.escape(AgencyAnaf.caenNev(ir.caen)) : ""}</dd>` : ""}
-                            </dl>
-                        </div>
-                    </div>` : ""}
-                    <div class="card">
-                        <div class="card-body small">
-                            <p class="mb-2">${I18n.t("agDeleteHelp")}</p>
-                            <button class="btn btn-outline-danger btn-sm" id="agDelete"><i class="fa-solid fa-trash"></i> ${I18n.t("agDeleteBtn")}</button>
-                        </div>
-                    </div>
-                </div>
-            </div>`;
-
-        // Logó feltöltése / törlése
-        const logoMent = kep => AgencyPage.api(`/api/irodak/${ir.id}/logo`, "PUT", { kep })
-            .then(() => {
-                ir.van_logo = !!kep;
-                ir._logoV = Date.now();
-                AuthManager.refresh();
-                AgencyPage.adatTab(el, vezeto);
-            })
-            .catch(e => alert(e.kod === "bad_image" ? I18n.t("agLogoBad") : AgencyPage.hibaSzoveg(e)));
-        document.getElementById("agLogoFile").onchange = e => {
-            const file = e.target.files && e.target.files[0];
-            if (!file) return;
-            ImageTools.logo(file).then(logoMent).catch(() => alert(I18n.t("agLogoBad")));
-        };
-        const logoDel = document.getElementById("agLogoDel");
-        if (logoDel) logoDel.onclick = () => { if (confirm(I18n.t("agLogoRemoveConfirm"))) logoMent(null); };
-
-        document.getElementById("agEdit").onsubmit = e => {
-            e.preventDefault();
-            const msg = e.target.querySelector(".accMsg");
-            AgencyPage.api("/api/irodak/" + ir.id, "PUT", AgencyPage.urlapAdat(e.target))
-                .then(v => {
-                    Object.assign(ir, v);
-                    if (v.ujraJovahagyas) {
-                        alert(I18n.t("agReapproveDone"));
-                        AuthManager.refresh().then(() => AgencyPage.render());
-                        return;
-                    }
-                    msg.hidden = false;
-                    msg.className = "accMsg alert alert-success small py-2 mt-3";
-                    msg.innerText = I18n.t("alertSaveSuccess");
-                    AuthManager.refresh();
-                })
-                .catch(err => {
-                    msg.hidden = false;
-                    msg.className = "accMsg alert alert-danger small py-2 mt-3";
-                    msg.innerText = AgencyPage.hibaSzoveg(err);
-                });
-        };
-
-        document.getElementById("agDelete").onclick = () => {
-            if (!confirm(I18n.f("agDeleteAgencyConfirm", { nev: ir.nev }))) return;
-            AgencyPage.api("/api/irodak/" + ir.id, "DELETE")
-                .then(() => AuthManager.refresh())
-                .then(() => { AgencyPage.iroda = null; DataManager.init(); location.hash = "#fiok"; });
-        };
-
-    }
+    // Csapat, profil, az iroda adatai: js/agency/agencyTeam.js
 
 }

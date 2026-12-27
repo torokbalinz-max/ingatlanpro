@@ -1,35 +1,34 @@
 // ============================================================
-//  CRM – ügyfelek, feladatok, beérkező érdeklődések
+//  Ügyfélkezelő (a munkaterület motorja) – közös alap
 //
-//  Minden irodának saját, zárt CRM-je van (Irodám kezelése → CRM fül);
-//  az oldal saját értékesítésének CRM-je az adminban (Admin → CRM).
-//  Crm.mount(el, { ter })  ter = az iroda id-je, 0 = az oldal CRM-je
+//  Minden irodának saját, zárt ügyfélkezelője van (Munkaterület, #iroda);
+//  az oldal saját értékesítésének ügyfelei az adminban (Admin → CRM, ter = 0).
 //
-//  Nézetek:
-//   Áttekintés  ma és késésben lévő feladatok, új érdeklődők, akikkel
-//               régóta nem beszéltetek, a folyamat számai, legutóbbiak
-//   Ügyfelek    lista vagy tábla (oszlop = állapot, húzással léptethető),
-//               szűrők (állapot, szerep, felelős, címke), CSV
-//   Ingatlanok  az iroda hirdetései: ki érdeklődik, ki a tulajdonos, hány
-//               megtekintés volt, mikor a következő – kattintásra a részletek
-//   Megtekintések  heti naptár: ki, melyik ingatlant, mikor, kivel; utána
-//               az eredmény (megtörtént, mennyire érdekli, visszajelzés)
-//   Feladatok   határidő szerint csoportosítva, egy kattintással kész
-//   Csapat      (vezetőnek) munkatársanként ügyfelek, feladatok, megtekintések
-//   Beérkező    a hirdetésekre jött üzenetek – egy kattintással ügyfél
-//  Ügyfél adatlap (ablak): adatok, keresési igény és az illeszkedő
-//  ingatlanok, kapcsolódó ingatlanok, gyors bejegyzés (hívás, üzenet…),
-//  feladatok, idővonal.
+//  Az elv: minden oldal egy kérdésre felel, és minden ügyfélnél egy következő
+//  lépés van (server/services/crmTeendo.js számolja).
+//    Ma          mit csináljak most?                         crmMa.js
+//    Vevők       ki mit keres, hol tart?                     crmLista.js
+//    Eladók      melyik eladás hol tart?                     crmLista.js
+//    Ingatlanok  melyik ingatlanra ki érdeklődik?            crmIngatlan.js
+//    Naptár      mikor hol kell lennem? + Feladatok          crmNaptar.js
+//    Ügyfél / ingatlan saját oldala                          crmUgyfel.js, crmIngatlan.js
+//
+//  Ebben a fájlban: állapot, szerverhívás, dátumok, a sorok közös elemei,
+//  kattintások, és az ablakok (ügyfél, időpont, feladat, „Mi történt?”,
+//  ajánlás, keresés).
 //  Szerver: /api/crm/:ter (server/routes/crm.js, services/crm.js)
 // ============================================================
 
 class Crm {
 
+    // ===================== ÁLLANDÓK =====================
+
     static ALLAPOTOK = ["uj", "kapcsolat", "aktiv", "targyalas", "nyert", "elvesztett", "inaktiv"];
     static NYITOTT = ["uj", "kapcsolat", "aktiv", "targyalas"];
     static SZEREPEK = ["vevo", "elado", "berlo", "berbeado"];
     static FORRASOK = ["hirdetes", "telefon", "ajanlas", "weboldal", "kozosseg", "szemelyes", "olx", "storia", "imobiliare", "publi24", "facebook", "egyeb"];
-    // Naptárbejegyzés típusai (nem csak megtekintés: találkozó az eladóval, online megbeszélés, hívás)
+
+    // Naptárbejegyzés fajtái
     static MEGT_TIPUSOK = [
         { k: "megtekintes", ikon: "fa-solid fa-door-open" },
         { k: "talalkozo", ikon: "fa-solid fa-handshake" },
@@ -39,62 +38,44 @@ class Crm {
         { k: "kozjegyzo", ikon: "fa-solid fa-stamp" }
     ];
     static tipusIkon(t) { return (Crm.MEGT_TIPUSOK.find(x => x.k === t) || Crm.MEGT_TIPUSOK[0]).ikon; }
-    // Az eladó (bérbeadó) ügyének lépései
-    static FOLYAMAT = [
-        { k: "megkereses", ikon: "fa-solid fa-phone-volume" },
-        { k: "talalkozo", ikon: "fa-solid fa-handshake" },
-        { k: "megegyezes", ikon: "fa-solid fa-scale-balanced" },
-        { k: "felmeres", ikon: "fa-solid fa-ruler-combined" },
-        { k: "szerzodes", ikon: "fa-solid fa-file-signature" },
-        { k: "hirdetve", ikon: "fa-solid fa-bullhorn" },
-        { k: "megtekintesek", ikon: "fa-solid fa-door-open" },
-        { k: "ajanlat", ikon: "fa-solid fa-hand-holding-dollar" },
-        { k: "adasvetel", ikon: "fa-solid fa-stamp" },
-        { k: "lezarva", ikon: "fa-solid fa-flag-checkered" }
-    ];
+
+    // Az eladás tíz lépése, és hogy melyik szakaszba tartozik (a lista fülei, a tábla oszlopai)
+    static FOLYAMAT = ["megkereses", "talalkozo", "megegyezes", "felmeres", "szerzodes", "hirdetve", "megtekintesek", "ajanlat", "adasvetel", "lezarva"];
+    static SZAKASZOK = ["egyeztetes", "elokeszites", "hirdetve", "ajanlat", "adasvetel"];
+    static SZAKASZ_LEPESEI = { egyeztetes: ["megkereses", "talalkozo", "megegyezes"], elokeszites: ["felmeres", "szerzodes"], hirdetve: ["hirdetve", "megtekintesek"], ajanlat: ["ajanlat"], adasvetel: ["adasvetel"] };
+
     static PORTALOK = ["IngatlanPro", "OLX", "Storia", "Imobiliare.ro", "Publi24", "Facebook"];
+    // Egy vevő hol tart egy ingatlannal
+    static KAPCS = ["uj", "kuldve", "megtekintes", "ajanlat"];
+
     static TEV = [
         { k: "hivas", ikon: "fa-solid fa-phone" },
         { k: "uzenet", ikon: "fa-regular fa-comment" },
-        { k: "email", ikon: "fa-regular fa-envelope" },
         { k: "talalkozo", ikon: "fa-solid fa-handshake" },
+        { k: "email", ikon: "fa-regular fa-envelope" },
         { k: "megtekintes", ikon: "fa-solid fa-door-open" },
-        { k: "ajanlat", ikon: "fa-solid fa-file-signature" },
+        { k: "ajanlat", ikon: "fa-solid fa-hand-holding-dollar" },
         { k: "jegyzet", ikon: "fa-regular fa-note-sticky" }
     ];
-    static NEZETEK = [
-        { k: "attekintes", ikon: "fa-solid fa-gauge-high" },
-        { k: "ugyfelek", ikon: "fa-solid fa-address-book" },
-        { k: "ingatlanok", ikon: "fa-solid fa-house" },
-        { k: "keresek", ikon: "fa-solid fa-bell-concierge", iroda: true },
-        { k: "megtekintesek", ikon: "fa-regular fa-calendar" },
-        { k: "ajanlatok", ikon: "fa-solid fa-hand-holding-dollar", iroda: true },
-        { k: "feladatok", ikon: "fa-solid fa-list-check" },
-        { k: "beerkezo", ikon: "fa-solid fa-inbox" },
-        { k: "csapat", ikon: "fa-solid fa-people-group", vezeto: true }
-    ];
-    static ugyfelNezet = "lista";
-    static adatlapFul = "attekintes";        // az ügyfél-adatlap belső füle        // lista | tabla
-    static het = null;                   // a megtekintések naptárának hétfője
-    static mSzuro = { felelos: "" };
-    static iSzuro = { q: "", statusz: "aktiv" };
+    static KIMENET = ["beszelt", "nem_vette_fel", "visszahiv"];
+
+    // ===================== ÁLLAPOT =====================
 
     static el = null;
     static ter = 0;
-    static nezet = "attekintes";
+    static nezet = "ma";
     static tagok = [];
     static en = null;
     static vezeto = false;
-    static szuro = { q: "", allapot: "nyitott", szerep: "", felelos: "", cimke: "", rend: "friss" };
-    static fSzuro = { felelos: "", kesz: false };
-    static beerkezoDb = 0;
-    static ajanlatDb = 0;
-    static aSzuro = { statusz: "nyitott" };
-
-    // ===================== KÖZÖS =====================
+    static lapHash = null;          // a munkaterületen: (mit, id) → „#iroda/1:ugyfel-17” (az AgencyPage állítja)
+    static lapUjra = null;          // ha épp egy ügyfél / ingatlan oldala látszik: annak az újrarajzolása
+    static U = new Map();           // a már látott ügyfelek (név, telefon) – az ablakokhoz
+    static I = new Map();           // a már látott ingatlanok
 
     static t(k, p) { return p ? I18n.f(k, p) : I18n.t(k); }
     static esc(v) { return Utils.escape(v == null ? "" : String(v)); }
+    // Idézet a nyelvnek megfelelő idézőjellel, levágva
+    static idez(v, n = 160) { const [a, b] = I18n.current === "en" ? ["“", "”"] : ["„", "”"], t = String(v || "").trim(); return a + Crm.esc(t.length > n ? t.slice(0, n).trimEnd() + "…" : t) + b; }
 
     static api(ut, opts = {}) {
         const o = { method: opts.method || "GET", headers: {} };
@@ -112,2096 +93,1026 @@ class Crm {
         return s && s !== k ? s : I18n.t("crmErr_server_error");
     }
 
-    static jelez(szoveg) {
+    // Rövid visszajelzés alul; vissza: „Visszavonás” gomb
+    static jelez(szoveg, { hiba = false, vissza = null } = {}) {
         let el = document.getElementById("crmToast");
         if (!el) {
             el = document.createElement("div");
             el.id = "crmToast";
-            el.className = "crmToast";
-            el.setAttribute("role", "status");
             document.body.appendChild(el);
         }
-        el.textContent = szoveg;
-        el.classList.add("show");
+        el.className = "crmToast" + (hiba ? " hiba" : "");
+        el.setAttribute("role", hiba ? "alert" : "status");
+        el.innerHTML = `<span>${Crm.esc(szoveg)}</span>${vissza ? `<button type="button">${Crm.t("wkUndo")}</button>` : ""}`;
+        if (vissza) el.querySelector("button").onclick = () => { el.classList.remove("show"); vissza(); };
+        requestAnimationFrame(() => el.classList.add("show"));
         clearTimeout(Crm._tt);
-        Crm._tt = setTimeout(() => el.classList.remove("show"), 2200);
+        Crm._tt = setTimeout(() => el.classList.remove("show"), hiba || vissza ? 6000 : 2400);
     }
+    static baj(e) { console.error(e); Crm.jelez(Crm.hiba(e), { hiba: true }); }
 
-    // A határidők helyi időben vannak tárolva (ahogy beírták)
+    // ===================== DÁTUMOK =====================
+    // Az időpontok és határidők helyi (romániai) időben, szövegként jönnek: „2026-12-28T10:00”
+
     static helyi(d) {
         if (!d) return null;
-        const s = String(d).replace("Z", "").replace(" ", "T").slice(0, 16);
-        const x = new Date(s);
+        const x = new Date(String(d).replace("Z", "").replace(" ", "T").slice(0, 16));
         return isNaN(x) ? null : x;
     }
+    static ymd(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+    static hhmm(d) { return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; }
 
+    // „dec. 28.” (más évben az évszámmal)
     static nap(d) {
         const x = d instanceof Date ? d : new Date(d);
         return isNaN(x) ? "–" : x.toLocaleDateString(Utils.locale(), { month: "short", day: "numeric", year: x.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
     }
+    static napKul(d) { const a = new Date(), b = new Date(d); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0); return Math.round((b - a) / 86400000); }
 
-    static idopont(d) {
-        const x = d instanceof Date ? d : new Date(d);
-        if (isNaN(x)) return "–";
-        return `${Crm.nap(x)} ${x.toLocaleTimeString(Utils.locale(), { hour: "2-digit", minute: "2-digit" })}`;
+    // „ma”, „holnap”, „tegnap”, „hétfő”, „dec. 28.”
+    static napNev(d) {
+        const n = Crm.napKul(d);
+        if (Math.abs(n) <= 1) return new Intl.RelativeTimeFormat(Utils.locale(), { numeric: "auto" }).format(n, "day");
+        if (n > 1 && n < 7) return new Date(d).toLocaleDateString(Utils.locale(), { weekday: "long" });
+        return Crm.nap(d);
     }
-
-    static hatarido(h) {
-        const x = Crm.helyi(h);
+    // „holnap 10:00”
+    static mikor(h) {
+        const x = h instanceof Date ? h : Crm.helyi(h);
         if (!x) return "";
-        const vanIdo = x.getHours() || x.getMinutes();
-        return vanIdo ? Crm.idopont(x) : Crm.nap(x);
+        return x.getHours() || x.getMinutes() ? `${Crm.napNev(x)} ${Crm.hhmm(x)}` : Crm.napNev(x);
     }
-
-    static kesik(h) {
-        const x = Crm.helyi(h);
-        return !!x && x < new Date();
+    // „3 napja”, „2 órája”, egy hónapon túl a dátum
+    static ota(d) {
+        const x = d instanceof Date ? d : new Date(d);
+        if (!d || isNaN(x)) return "";
+        const p = Math.max(0, Math.round((Date.now() - x.getTime()) / 60000));
+        const nap = -Crm.napKul(x);
+        const hu = I18n.current === "hu";
+        const rel = (n, e) => new Intl.RelativeTimeFormat(Utils.locale(), { numeric: "auto" }).format(-n, e);
+        if (p < 1) return Crm.t("wkNow");
+        if (p < 60) return hu ? `${p} perce` : rel(p, "minute");
+        if (nap < 1 || p < 6 * 60) return hu ? `${Math.round(p / 60)} órája` : rel(Math.round(p / 60), "hour");
+        if (nap === 1) return rel(1, "day");
+        if (nap <= 31) return hu ? `${nap} napja` : rel(nap, "day");
+        return Crm.nap(x);
     }
+    static kesik(h) { const x = Crm.helyi(h); return !!x && x < new Date(); }
 
-    static allapotBadge(a) {
-        return `<span class="crmSt crmSt-${Crm.esc(a)}">${Crm.t("crmSt_" + a)}</span>`;
-    }
+    static penz(v, p) { return `${Number(v || 0).toLocaleString(Utils.locale(), { maximumFractionDigits: 0 })}\u00a0${p === "RON" ? "lei" : "€"}`; }
 
-    static szerepek(lista) {
-        return (lista || []).map(s => `<span class="crmRole">${Crm.t("crmRole_" + s)}</span>`).join(" ");
-    }
+    // ===================== EMBEREK, SZEREPEK, FÁZISOK =====================
 
-    static tagNev(id) {
-        const t = Crm.tagok.find(x => x.id === Number(id));
-        return t ? t.nev : "";
-    }
+    static eladoE(u) { return (u.szerepek || []).some(x => x === "elado" || x === "berbeado"); }
+    static vevoE(u) { return (u.szerepek || []).some(x => x === "vevo" || x === "berlo") || !Crm.eladoE(u); }
+    static csakElado(u) { return Crm.eladoE(u) && !(u.szerepek || []).some(x => x === "vevo" || x === "berlo"); }
 
+    static tagNev(id) { const t = Crm.tagok.find(x => x.id === Number(id)); return t ? t.nev : ""; }
+    static get tobben() { return Crm.vezeto && Crm.tagok.length > 1; }
     static tagOpciok(kivalasztott, ures = true) {
         return (ures ? `<option value="">${Crm.t("crmNoOwner")}</option>` : "")
             + Crm.tagok.map(t => `<option value="${t.id}" ${Number(kivalasztott) === t.id ? "selected" : ""}>${Crm.esc(t.nev)}${t.id === Crm.en ? ` (${Crm.t("crmMe")})` : ""}</option>`).join("");
     }
 
-    static ingatlanSor(i, extra = "") {
-        const kep = Utils.photoUrl(i);
+    static monogram(nev) { return Crm.esc((nev || "?").replace(/[^\p{L}\s]/gu, " ").trim().split(/\s+/).map(x => x[0]).slice(0, 2).join("").toUpperCase() || "?"); }
+    static avatar(nev, osztaly = "") { return `<span class="wkAv ${osztaly}" aria-hidden="true">${Crm.monogram(nev)}</span>`; }
+
+    static tel(t) { return String(t || "").replace(/[^0-9+]/g, ""); }
+    static wa(t) { return String(t || "").replace(/[^0-9]/g, "").replace(/^00/, "").replace(/^0/, "40"); }
+    static valodiEmail(e) { return !!e && !/@teszt\.invalid$/.test(e); }
+
+    static szerepNev(u) { return (u.szerepek || []).map(s => Crm.t("crmRole_" + s)).join(", "); }
+
+    // Haladás-csík: hol tart (k a n-ből)
+    static csik(n, k) { return `<span class="wkCsik" style="--n:${n};--k:${k}" aria-hidden="true"></span>`; }
+
+    // Vevő: új → kapcsolatban → keres → tárgyal → sikeres
+    static fazis(u) {
+        const sor = [...Crm.NYITOTT, "nyert"];
+        const k = sor.indexOf(u.allapot);
+        return `<span class="wkHol ${k < 0 ? "ki" : ""}">${Crm.csik(5, k + 1)}<b>${Crm.t("crmSt_" + u.allapot)}</b></span>`;
+    }
+    // Eladó: a tíz lépés
+    static lepesNev(u) {
+        if (u.allapot === "elvesztett" || u.allapot === "inaktiv") return Crm.t("wkSz_vissza");
+        return Crm.t("fl_" + ((u.folyamat && u.folyamat.lepes) || "megkereses"));
+    }
+    static lepes(u) {
+        const l = (u.folyamat && u.folyamat.lepes) || "megkereses";
+        const k = Crm.FOLYAMAT.indexOf(l) + 1;
+        const ki = u.allapot === "elvesztett" || u.allapot === "inaktiv";
+        const ota = u.folyamat && u.folyamat.datumok && u.folyamat.datumok[l];
+        return `<span class="wkHol tiz ${ki ? "ki" : ""}"><b>${Crm.lepesNev(u)}</b><small ${ota ? `title="${Crm.esc(Crm.nap(ota + "T12:00"))}"` : ""}>${ki ? "" : `${k}/10`}</small>${Crm.csik(10, ki ? 0 : k)}</span>`;
+    }
+
+    // Mit keres, egy sorban: „Lakás, max. 90 ezer €, 2+ szoba, Rogerius”
+    static keresSzoveg(i) {
+        if (!i) return "";
+        const nagy = (i.ar_max || i.ar_min || 0) >= 10000;
+        const sz = v => nagy ? Utils.num(v / 1000, v % 1000 ? 1 : 0) : Utils.num(v);
+        const vege = (nagy ? ` ${Crm.t("wkThousand")}` : "") + " €" + (i.ugylet === "kiado" ? I18n.t("perMonth") : "");
+        return [
+            i.tipus ? Types.label(i.tipus) : "",
+            i.ar_min && i.ar_max ? `${sz(i.ar_min)}–${sz(i.ar_max)}${vege}` : i.ar_max ? `max. ${sz(i.ar_max)}${vege}` : i.ar_min ? `min. ${sz(i.ar_min)}${vege}` : i.ugylet === "kiado" ? Crm.t("wkRents").toLowerCase() : "",
+            i.szoba_min ? `${i.szoba_min}+ ${Crm.t("crmRooms")}` : "", i.nm_min ? `${i.nm_min}+ m²` : "", i.kerulet ? CityManager.keruletLabel(i.kerulet, i.varos) : ""
+        ].filter(Boolean).join(", ");
+    }
+
+    // ===================== KÖVETKEZŐ LÉPÉS =====================
+    // A szerver teendő-kódja → ikon, mondat, szín (most: rajtad a sor, nincs: nincs betervezve, terv: rendben)
+
+    static teendo(u) {
+        const t = u.teendo, k = u.kov;
+        if (!t) return { szin: "kesz", ikon: "fa-solid fa-check", szoveg: Crm.t("wkT_kesz") };
+        const szin = t.suly >= 75 ? "most" : t.kod === "terv" || t.kod === "rendben" ? "terv" : "nincs";
+        const ossz = t.osszeg ? Crm.penz(t.osszeg, t.penznem) : "";
+        if (t.kod === "terv" && k) return { szin, ikon: k.mi === "megt" ? Crm.tipusIkon(k.tipus) : "fa-regular fa-square-check", szoveg: k.mi === "megt" ? Crm.t("evT_" + (k.tipus || "megtekintes")) : k.cim, ido: k.ido, al: k.mi === "megt" ? k.cim : "" };
+        if (t.kod === "megt_ma") return { szin, ikon: Crm.tipusIkon(t.tipus), szoveg: Crm.t("evT_" + (t.tipus || "megtekintes")), ido: t.ido, al: t.cim };
+        if (t.kod === "feladat_kesik" || t.kod === "feladat_ma") return { szin, keso: t.kod === "feladat_kesik", ikon: "fa-regular fa-square-check", szoveg: t.cim, ido: t.ido };
+        if (t.kod === "eredmeny") return { szin, ikon: "fa-solid fa-circle-question", szoveg: Crm.t("wkT_eredmeny", { mi: Crm.t("evT_" + (t.tipus || "megtekintes")) }), ido: t.ido, al: t.cim };
+        const ikon = { hivd_uj: "fa-solid fa-phone", ajanlat_valasz: "fa-solid fa-hand-holding-dollar", el_ajanlat_jott: "fa-solid fa-hand-holding-dollar", el_ajanlat: "fa-solid fa-hand-holding-dollar", ellen_var: "fa-regular fa-hourglass-half",
+            adasvetel: "fa-solid fa-stamp", el_adasvetel: "fa-solid fa-stamp", dontes: "fa-solid fa-phone", ajanlj: "fa-solid fa-house-circle-check", irat: "fa-solid fa-file-circle-check", igeny: "fa-solid fa-phone", hideg: "fa-solid fa-phone", lejart: "fa-solid fa-file-circle-exclamation", lejar: "fa-solid fa-file-signature",
+            el_megkereses: "fa-solid fa-handshake", el_talalkozo: "fa-solid fa-scale-balanced", el_megegyezes: "fa-solid fa-ruler-combined", el_felmeres: "fa-solid fa-file-signature", el_hirdetes: "fa-solid fa-bullhorn", el_portalok: "fa-solid fa-bullhorn",
+            el_nincs_erdeklodo: "fa-solid fa-magnifying-glass-chart", el_beszamolo: "fa-solid fa-phone", rendben: "fa-solid fa-check" }[t.kod] || "fa-solid fa-arrow-right";
+        return { szin, ikon, szoveg: Crm.t("wkT_" + t.kod, { ossz, napja: t.napja, nap: t.nap, db: t.db, erdeklodo: t.erdeklodo, megnezte: t.megnezte, cim: t.cim || "", datum: t.datum ? Crm.nap(t.datum + "T12:00") : "" }) };
+    }
+
+    // Egy cellában: ikon, mit, mikor
+    static kovCella(u) {
+        const x = Crm.teendo(u);
+        return `<span class="wkKov ${x.szin} ${x.keso ? "keso" : ""}"><i class="${x.ikon}" aria-hidden="true"></i><span><b>${Crm.esc(x.szoveg)}</b>${x.ido || x.al ? `<small>${x.ido ? `<time>${Crm.esc(Crm.mikor(x.ido))}</time>` : ""}${x.al ? ` <span>${Crm.esc(x.al)}</span>` : ""}</small>` : ""}</span></span>`;
+    }
+
+    // ===================== KÖZÖS ELEMEK =====================
+
+    // Link az ügyfél / az ingatlan saját oldalára (az adminban ablak nyílik)
+    static link(mit, id) { return Crm.lapHash ? `href="${Crm.lapHash(mit, id)}"` : `href="#" data-m="${mit}" data-id="${id}"`; }
+
+    static ingKep(i, osztaly = "wkKep") {
+        const kep = i && Utils.photoUrl(i);
+        return `<span class="${osztaly}">${kep ? `<img src="${Crm.esc(kep)}" alt="" loading="lazy" width="64" height="48" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<i class="${i && i.tipus ? Types.get(i.tipus).icon : "fa-solid fa-house"}" aria-hidden="true"></i></span>`;
+    }
+    static ingAdat(i) {
+        return [i.ar ? Utils.price(i) : "", i.nm ? Utils.nm(i.nm) : "", i.szobak ? `${i.szobak} ${Crm.t("crmRooms")}` : ""].filter(Boolean).join(", ");
+    }
+
+    // Hívás, WhatsApp, Mi történt? – a sorok végén
+    static gyorsGombok(u, { rogzit = true } = {}) {
+        const n = Crm.esc(u.nev);
         return `
-            <div class="crmProp">
-                <a class="crmPropImg" href="#listing/${i.id}">${kep ? `<img src="${Crm.esc(kep)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : `<i class="${Types.get(i.tipus).icon}" aria-hidden="true"></i>`}</a>
-                <div class="flex-fill min-w-0">
-                    <a class="d-block text-truncate fw-semibold small" href="#listing/${i.id}">${Crm.esc(i.cim || Types.label(i.tipus))}</a>
-                    <div class="small text-body-secondary">${i.ar ? Crm.esc(Utils.eur(i.ar)) : "–"}${i.nm ? ` · ${Crm.esc(Utils.nm(i.nm))}` : ""}${i.szobak ? ` · ${i.szobak} ${Crm.t("crmRooms")}` : ""}${i.kerulet ? ` · ${Crm.esc(i.kerulet)}` : ""}</div>
-                </div>
-                ${extra}
-            </div>`;
+            ${u.telefon ? `<a class="wkIk" href="tel:${Crm.esc(Crm.tel(u.telefon))}" data-m="hivas" data-id="${u.id}" title="${Crm.t("crmCall")}: ${Crm.esc(u.telefon)}" aria-label="${Crm.t("crmCall")}: ${n}"><i class="fa-solid fa-phone" aria-hidden="true"></i></a>
+            <a class="wkIk" href="https://wa.me/${Crm.esc(Crm.wa(u.telefon))}" target="_blank" rel="noopener" title="WhatsApp" aria-label="WhatsApp: ${n}"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></a>` : ""}
+            ${rogzit ? `<button type="button" class="wkIk" data-m="rogzit" data-id="${u.id}" title="${Crm.t("wkLogShort")}" aria-label="${Crm.t("wkLogShort")}: ${n}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>` : ""}`;
+    }
+
+    static jegyez(L, mit = "U") { (L || []).forEach(x => { if (x && x.id) Crm[mit].set(Number(x.id), { ...(Crm[mit].get(Number(x.id)) || {}), ...x }); }); return L; }
+
+    static ures(ikon, cim, szoveg = "", gomb = "") {
+        return `<div class="wkUres"><i class="${ikon}" aria-hidden="true"></i><h3>${cim}</h3>${szoveg ? `<p>${szoveg}</p>` : ""}${gomb}</div>`;
+    }
+    static csontvaz(n = 6) { return `<div class="wkCsont" role="status" aria-label="${Crm.esc(Crm.t("wkLoading"))}">${"<i></i>".repeat(n)}</div>`; }
+
+    // Betöltés villogás nélkül. Az oldal első rajzolásakor az utolsó ismert adat azonnal látszik,
+    // és ha közben változott valami, frissül; műveletek után a régi tartalom marad, amíg az új megjön.
+    // kulcs: mi ez (a gyorsítótárhoz), betolt: Promise, rajz(adat)
+    static tar = new Map();
+    static tarba(kulcs, v) {
+        const k = Crm.ter + ":" + kulcs, uj = { v, s: JSON.stringify(v) };
+        Crm.tar.delete(k);
+        Crm.tar.set(k, uj);
+        if (Crm.tar.size > 80) Crm.tar.delete(Crm.tar.keys().next().value);
+        return uj;
+    }
+
+    static tolt(body, kulcs, betolt, rajz) {
+        const jegy = body._jegy = {};
+        const regi = !body.childElementCount ? Crm.tar.get(Crm.ter + ":" + kulcs) : null;
+        if (regi) rajz(regi.v);
+        else if (!body.childElementCount) setTimeout(() => { if (body._jegy === jegy && !body.childElementCount) body.innerHTML = Crm.csontvaz(); }, 120);
+        return Promise.resolve(betolt).then(v => {
+            const uj = Crm.tarba(kulcs, v);
+            if (body._jegy !== jegy || !body.isConnected || (regi && regi.s === uj.s)) return;
+            rajz(v);
+        }).catch(e => {
+            if (body._jegy !== jegy) return;
+            if (regi) return Crm.baj(e);
+            Crm.nemToltott(body, e);
+        });
+    }
+    static nemToltott(body, e, ujra) {
+        console.error(e);
+        body.innerHTML = Crm.ures(e && e.status === 404 ? "fa-solid fa-magnifying-glass" : "fa-solid fa-triangle-exclamation", Crm.esc(Crm.hiba(e)), "", `<button type="button" class="btn btn-sm btn-outline-primary" data-ujra>${Crm.t("wkRetry")}</button>`);
+        body.querySelector("[data-ujra]").onclick = () => { body.innerHTML = ""; if (ujra) ujra(); else Crm.frissit(); };
+    }
+
+    // ===================== KATTINTÁSOK (egy helyen) =====================
+    // Minden gomb: data-m="<művelet>" data-id="…"; ujra: mit rajzoljon újra utána
+
+    static kot(root, ujra) {
+        root._ujra = ujra || (() => Crm.frissit());
+        if (root._kotve) return;
+        root._kotve = true;
+        root.addEventListener("click", e => {
+            const b = e.target.closest("[data-m]");
+            if (!b || !root.contains(b) || b.disabled) return;
+            if (b.tagName === "A" && (e.ctrlKey || e.metaKey || e.shiftKey)) return;      // új lapon
+            const f = Crm.MUV[b.dataset.m];
+            if (!f) return;
+            if (f(b, () => root._ujra(), e) !== true) e.preventDefault();
+        });
+    }
+
+    static MUV = {
+        ugyfel: b => Crm.ugyfelNyit(b.dataset.id),
+        ingatlan: b => Crm.ingatlanNyit(b.dataset.id),
+        hivas: (b, ujra) => Crm.hivas(b.dataset.id, ujra),
+        rogzit: (b, ujra) => Crm.rogzito(b.dataset.id, ujra, { tipus: b.dataset.tipus }),
+        idopont: (b, ujra) => {
+            const u = Crm.U.get(Number(b.dataset.ugyfel)), i = Crm.I.get(Number(b.dataset.ingatlan));
+            Crm.megtSzerk({ tipus: b.dataset.tipus || undefined, ugyfel_id: u ? u.id : null, ugyfel_nev: u ? u.nev : "", ingatlan_id: i ? i.id : null, ingatlan_cim: i ? i.cim : "", felelos_id: (u && u.felelos_id) || Crm.en }, ujra);
+        },
+        megt: (b, ujra) => Crm.megtNyit(b.dataset.id, ujra),
+        // egy koppintás: hogy sikerült
+        eredmeny: (b, ujra) => {
+            const sor = b.closest("[data-eredmeny-sor]");
+            if (sor) sor.querySelectorAll("button").forEach(x => { x.disabled = true; });
+            Crm.api(`/megtekintesek/${b.dataset.id}/eredmeny`, { method: "POST", body: { statusz: b.dataset.st, erdeklodes: b.dataset.erd || null } })
+                .then(() => { Crm.jelez(Crm.t("crmResultSaved")); ujra(); }).catch(e => { if (sor) sor.querySelectorAll("button").forEach(x => { x.disabled = false; }); Crm.baj(e); });
+        },
+        feladat: (b, ujra) => { const u = Crm.U.get(Number(b.dataset.ugyfel)); Crm.feladatSzerk({ ugyfel_id: u ? u.id : null, ugyfel_nev: u ? u.nev : "", felelos_id: (u && u.felelos_id) || Crm.en }, ujra); },
+        feladatszerk: (b, ujra) => Crm.feladatSzerk(JSON.parse(b.dataset.adat), ujra),
+        kesz: (b, ujra) => {
+            const kesz = b.dataset.kesz !== "1";
+            const sor = b.closest(".wkSor");
+            if (sor) sor.classList.toggle("kesz", kesz);
+            const kuld = k => Crm.api(`/feladatok/${b.dataset.id}/kesz`, { method: "POST", body: { kesz: k } });
+            kuld(kesz).then(() => {
+                Crm.jelez(Crm.t(kesz ? "crmTaskDone" : "crmTaskReopened"), { vissza: () => kuld(!kesz).then(ujra).catch(Crm.baj) });
+                setTimeout(ujra, 350);
+            }).catch(e => { if (sor) sor.classList.toggle("kesz", !kesz); Crm.baj(e); });
+        },
+        halaszt: (b, ujra) => {
+            const d = new Date(Date.now() + Number(b.dataset.nap) * 86400000);
+            const regi = Crm.helyi(b.dataset.ido);
+            const ido = regi && (regi.getHours() || regi.getMinutes()) ? Crm.hhmm(regi) : "10:00";
+            Crm.api(`/feladatok/${b.dataset.id}`, { method: "PATCH", body: { hatarido: `${Crm.ymd(d)}T${ido}` } })
+                .then(() => { Crm.jelez(Crm.t("wkPostponed", { mikor: Crm.mikor(`${Crm.ymd(d)}T${ido}`) })); ujra(); }).catch(Crm.baj);
+        },
+        ajanl: (b, ujra) => Crm.ajanlo(b.dataset.ugyfel, b.dataset.ingatlan, ujra),
+        ajanlatvalasz: (b, ujra) => Crm.ajanlatValasz(JSON.parse(b.dataset.adat), b.dataset.mit, ujra),
+        ujugyfel: (b, ujra) => Crm.ugyfelSzerk({ szerepek: b.dataset.szerep ? [b.dataset.szerep] : [] }, v => { ujra(); Crm.ugyfelNyit(v.id); })
+    };
+
+    // Hívás: telefonon tárcsáz is; utána mindjárt felírható, mi lett belőle
+    static hivas(id, ujra) {
+        const u = Crm.U.get(Number(id));
+        if (!u) return;
+        if (window.matchMedia("(pointer: coarse)").matches) window.location.href = "tel:" + Crm.tel(u.telefon);
+        Crm.rogzito(id, ujra, { tipus: "hivas", szam: u.telefon });
     }
 
     // ===================== KERET =====================
+    // A munkaterületen az AgencyPage ad keretet (menü, cím); az adminban egy sornyi saját menü
 
-    // opts: { ter, nezet, beagyazott }
-    //  beagyazott: az iroda munkaterületén egy nézet (saját menü nélkül – a munkaterület
-    //  bal oldali menüje vált); a nézetek közti ugrás a munkaterület címére visz
-    static mount(el, opts = {}) {
-        Crm.el = el;
-        if (Crm.ter !== Number(opts.ter || 0)) {
-            Crm.ter = Number(opts.ter || 0);
-            Crm.szuro = { q: "", allapot: "nyitott", szerep: "", felelos: "", cimke: "", rend: "friss" };
-            Crm.fSzuro = { felelos: "", kesz: false };
-            Crm.nezet = "attekintes";
-        }
-        Crm.beagyazott = !!opts.beagyazott;
-        if (!opts.beagyazott) Crm.lapHash = null;
-        if (opts.nezet) { Crm.nezet = opts.nezet; Crm.beagyNezet = opts.nezet; }
-        el.innerHTML = `<div class="text-center py-5"><span class="spinner-border text-primary" role="status"></span></div>`;
-        Crm.api("/tagok").then(v => {
-            Crm.tagok = v.tagok || [];
-            Crm.en = v.en;
-            Crm.vezeto = !!v.vezeto;
-            Crm.keret();
-        }).catch(e => {
-            el.innerHTML = `<div class="emptyState"><i class="fa-solid fa-lock"></i><p>${Crm.hiba(e)}</p></div>`;
-        });
+    static NEZETEK = [
+        { k: "ma", ikon: "fa-solid fa-sun", cim: "wsNav5_ma" },
+        { k: "vevok", ikon: "fa-solid fa-user-group", cim: "wkBuyers" },
+        { k: "eladok", ikon: "fa-solid fa-key", cim: "wkSellers" },
+        { k: "ingatlanok", ikon: "fa-solid fa-house", cim: "wkProps" },
+        { k: "naptar", ikon: "fa-regular fa-calendar", cim: "wsNav_naptar" },
+        { k: "feladatok", ikon: "fa-solid fa-list-check", cim: "wsNav_feladatok" },
+        { k: "csapat", ikon: "fa-solid fa-people-group", cim: "wsNav_csapat", tobben: true }
+    ];
+
+    static kesz(ter) {
+        ter = Number(ter || 0);
+        if (Crm._keszTer === ter && Crm.tagok.length) return Promise.resolve();
+        if (Crm.ter !== ter) { Crm.U.clear(); Crm.I.clear(); Crm.tar.clear(); Crm.alapSzuro(); }
+        Crm.ter = ter;
+        return Crm.api("/tagok").then(v => { Crm.tagok = v.tagok || []; Crm.en = v.en; Crm.vezeto = !!v.vezeto; Crm._keszTer = ter; });
     }
 
-    // A CRM nézet → a munkaterület oldala (beágyazott módban)
-    static WS_OLDAL = { attekintes: "attekintes", ugyfelek: "ugyfelek", megtekintesek: "naptar", feladatok: "feladatok", beerkezo: "beerkezo",
-        beerkezoKomb: "beerkezo", keresek: "beerkezo", ajanlatok: "ajanlatok", ingatlanok: "hirdetesek", csapat: "csapat" };
-
-    static keret() {
-        const el = Crm.el;
+    // opts: { ter, nezet, beagyazott }  beagyazott: a munkaterület egy oldala
+    static mount(el, opts = {}) {
+        Crm.el = el;
+        Crm.lapUjra = null;
+        Crm.beagyazott = !!opts.beagyazott;
+        if (!opts.beagyazott) Crm.lapHash = null;
+        if (opts.nezet) Crm.nezet = opts.nezet;
+        else if (!Crm.NEZETEK.some(n => n.k === Crm.nezet)) Crm.nezet = "ma";
         if (Crm.beagyazott) {
-            if (Crm.nezet !== Crm.beagyNezet) {
-                const cel = Crm.WS_OLDAL[Crm.nezet] || "attekintes";
-                Crm.nezet = Crm.beagyNezet;
-                location.hash = `#iroda/${Crm.ter}:${cel}`;
-                return;
-            }
-            const muvelet = ["attekintes", "ugyfelek", "megtekintesek", "feladatok"].includes(Crm.nezet);
-            el.innerHTML = `
-                <div class="crm crmEmbed">
-                    ${muvelet ? `
-                    <div class="crmActions">
-                        <button type="button" class="btn btn-outline-primary btn-sm" id="crmUjMegt"><i class="fa-regular fa-calendar-plus" aria-hidden="true"></i> ${Crm.t("evNewBtn")}</button>
-                        <button type="button" class="btn btn-outline-primary btn-sm" id="crmUjFeladat"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${Crm.t("crmNewTask")}</button>
-                        <button type="button" class="btn btn-primary btn-sm" id="crmUjUgyfel"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> ${Crm.t("crmNewContact")}</button>
-                    </div>` : ""}
-                    <div id="crmBody"></div>
-                </div>`;
-            if (muvelet) {
-                el.querySelector("#crmUjUgyfel").onclick = () => Crm.ugyfelSzerk(null);
-                el.querySelector("#crmUjFeladat").onclick = () => Crm.feladatSzerk(null);
-                el.querySelector("#crmUjMegt").onclick = () => Crm.megtSzerk(null);
-            }
-            Crm.frissit();
-            return;
+            el.innerHTML = `<div class="wk"><div id="crmBody"></div></div>`;
+            return Crm.kesz(opts.ter).then(() => Crm.frissit()).catch(e => { el.innerHTML = Crm.ures("fa-solid fa-lock", Crm.esc(Crm.hiba(e))); });
         }
-        el.innerHTML = `
-            <div class="crm">
-                <div class="crmTop">
-                    <nav class="crmNav" aria-label="CRM">
-                        ${Crm.NEZETEK.filter(n => (!n.vezeto || (Crm.vezeto && Crm.ter)) && (!n.iroda || Crm.ter)).map(n => `
-                            <button type="button" class="crmNavBtn ${Crm.nezet === n.k ? "active" : ""}" data-crm-nezet="${n.k}" aria-pressed="${Crm.nezet === n.k}">
-                                <i class="${n.ikon}" aria-hidden="true"></i> ${Crm.t("crmNav_" + n.k)}
-                                ${n.k === "beerkezo" ? `<span class="badge rounded-pill text-bg-warning crmInboxBadge" ${Crm.beerkezoDb ? "" : "hidden"}>${Crm.beerkezoDb}</span>` : ""}
-                                ${n.k === "ajanlatok" ? `<span class="badge rounded-pill text-bg-danger crmOfferBadge" ${Crm.ajanlatDb ? "" : "hidden"}>${Crm.ajanlatDb}</span>` : ""}
-                                ${n.k === "keresek" ? `<span class="badge rounded-pill text-bg-danger crmReqBadge" ${Crm.keresDb ? "" : "hidden"}>${Crm.keresDb}</span>` : ""}
-                            </button>`).join("")}
+        el.innerHTML = `<div class="wk">${Crm.csontvaz()}</div>`;
+        return Crm.kesz(opts.ter).then(() => Crm.adminKeret()).catch(e => { el.innerHTML = Crm.ures("fa-solid fa-lock", Crm.esc(Crm.hiba(e))); });
+    }
+
+    static adminKeret() {
+        Crm.el.innerHTML = `
+            <div class="wk">
+                <div class="wkAdmin">
+                    <nav class="wkFulek" aria-label="CRM">
+                        ${Crm.NEZETEK.filter(n => !n.tobben || Crm.tobben).map(n => `<button type="button" class="wkFul ${Crm.nezet === n.k ? "active" : ""}" data-nezet="${n.k}" ${Crm.nezet === n.k ? 'aria-current="page"' : ""}><i class="${n.ikon}" aria-hidden="true"></i> ${Crm.t(n.cim)}</button>`).join("")}
                     </nav>
-                    <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-outline-primary btn-sm" id="crmUjMegt"><i class="fa-regular fa-calendar-plus" aria-hidden="true"></i> ${Crm.t("evNewBtn")}</button>
-                        <button type="button" class="btn btn-outline-primary btn-sm" id="crmUjFeladat"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${Crm.t("crmNewTask")}</button>
-                        <button type="button" class="btn btn-primary btn-sm" id="crmUjUgyfel"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> ${Crm.t("crmNewContact")}</button>
+                    <div class="wkAdminGomb">
+                        <button type="button" class="btn btn-sm btn-outline-primary" data-kereses><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> ${Crm.t("wkSearch")}</button>
+                        ${Crm.ujMenu()}
                     </div>
                 </div>
-                <p class="small text-body-secondary crmHelp"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${Crm.t("crmHelp_" + Crm.nezet)}</p>
                 <div id="crmBody"></div>
             </div>`;
-        el.querySelectorAll("[data-crm-nezet]").forEach(b => b.onclick = () => { Crm.nezet = b.dataset.crmNezet; Crm.keret(); });
-        el.querySelector("#crmUjUgyfel").onclick = () => Crm.ugyfelSzerk(null);
-        el.querySelector("#crmUjFeladat").onclick = () => Crm.feladatSzerk(null);
-        el.querySelector("#crmUjMegt").onclick = () => Crm.megtSzerk(null);
+        Crm.el.querySelectorAll("[data-nezet]").forEach(b => b.onclick = () => { Crm.nezet = b.dataset.nezet; Crm.adminKeret(); });
+        Crm.el.querySelector("[data-kereses]").onclick = () => Crm.kereses();
+        Crm.ujMenuKot(Crm.el);
         Crm.frissit();
     }
 
+    // A mostani nézet (újra)rajzolása
     static frissit() {
         const body = document.getElementById("crmBody");
-        if (!body) return;
-        ({
-            attekintes: () => Crm.attekintes(body),
-            ugyfelek: () => Crm.ugyfelek(body),
-            feladatok: () => Crm.feladatok(body),
-            beerkezo: () => Crm.beerkezo(body),
-            ingatlanok: () => Crm.ingatlanok(body),
-            megtekintesek: () => Crm.megtekintesek(body),
-            csapat: () => Crm.csapat(body),
-            ajanlatok: () => Crm.ajanlatok(body),
-            keresek: () => CrmReq.nezet(body),
-            // A munkaterület „Beérkező” oldala: kérések + hívás-jelzések, alatta az üzenetek
-            beerkezoKomb: () => {
-                body.innerHTML = `<div id="crmKombKer"></div>
-                    <h6 class="crmKombHead"><i class="fa-regular fa-envelope" aria-hidden="true"></i> ${Crm.t("wsInboxMessages")}</h6>
-                    <div id="crmKombUz"></div>`;
-                CrmReq.nezet(body.querySelector("#crmKombKer"));
-                Crm.beerkezo(body.querySelector("#crmKombUz"));
-            }
-        })[Crm.nezet]();
+        if (!body) { if (Crm.lapUjra) Crm.lapUjra(); return; }
+        const f = { ma: Crm.ma, beerkezo: Crm.beerkezo, ajanlatok: b => Crm.beerkezo(b, "ajanlat"), vevok: b => Crm.lista(b, "vevo"), eladok: b => Crm.lista(b, "elado"), ingatlanok: Crm.ingatlanok, naptar: Crm.naptar, feladatok: Crm.feladatok, csapat: Crm.csapat }[Crm.nezet];
+        if (f) f(body);
+        if (Crm.szamokFrissit) Crm.szamokFrissit();
     }
 
-    static badge(n) {
-        Crm.beerkezoDb = n;
-        document.querySelectorAll(".crmInboxBadge").forEach(b => { b.textContent = n; b.hidden = !n; });
+    // „+ Új” menü (a munkaterület oldalsávjában, telefonon a fejlécben, az adminban)
+    static ujMenu(osztaly = "btn btn-primary btn-sm", csakIkon = false) {
+        const e = (k, ikon, cim) => `<li><button type="button" class="dropdown-item" data-uj="${k}"><i class="${ikon} fa-fw" aria-hidden="true"></i> ${Crm.t(cim)}</button></li>`;
+        return `
+            <div class="dropdown wkUj">
+                <button type="button" class="${osztaly}" data-bs-toggle="dropdown" data-bs-offset="0,6" aria-expanded="false" ${csakIkon ? `aria-label="${Crm.esc(Crm.t("wkNew"))}"` : ""}><i class="fa-solid fa-plus" aria-hidden="true"></i>${csakIkon ? "" : ` ${Crm.t("wkNew")}`}</button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    ${e("vevo", "fa-solid fa-user-plus", "wkNewBuyer")}${e("elado", "fa-solid fa-key", "wkNewSeller")}
+                    <li><hr class="dropdown-divider"></li>
+                    ${e("idopont", "fa-regular fa-calendar-plus", "evNewBtn")}${e("feladat", "fa-regular fa-square-check", "crmNewTask")}
+                    ${Crm.ter ? `<li><hr class="dropdown-divider"></li>${e("hirdetes", "fa-solid fa-house-medical", "wkNewListing")}` : ""}
+                </ul>
+            </div>`;
+    }
+    static ujMenuKot(root) {
+        root.querySelectorAll("[data-uj]").forEach(b => b.onclick = () => Crm.uj(b.dataset.uj));
+    }
+    static uj(mit) {
+        const kesz = v => Crm.ugyfelNyit(v.id);
+        if (mit === "vevo" || mit === "elado") Crm.ugyfelSzerk({ szerepek: [mit] }, kesz);
+        else if (mit === "idopont") Crm.megtSzerk(null, () => Crm.frissit());
+        else if (mit === "feladat") Crm.feladatSzerk(null, () => Crm.frissit());
+        else if (mit === "hirdetes") Crm.ujHirdetes();
     }
 
-    static betolt(body) {
-        body.innerHTML = `<div class="text-center py-4"><span class="spinner-border spinner-border-sm text-primary" role="status"></span></div>`;
+    // Új hirdetés az irodának; ha egy eladóhoz készül, mentés után hozzá kapcsolódik, és ide tér vissza
+    static ujHirdetes(ugyfelId) {
+        NewPropertyManager.prefIroda = Crm.ter || null;
+        NewPropertyManager.editId = null;
+        const ter = Crm.ter, hash = Crm.lapHash;
+        NewPropertyManager.utana = id => {
+            const vissza = () => { location.hash = hash ? hash("ingatlan", id) : "#listing/" + id; };
+            if (!ugyfelId) return vissza();
+            Crm.ter = ter;
+            Crm.api(`/ugyfelek/${ugyfelId}/ingatlan`, { method: "POST", body: { ingatlan_id: id, szerep: "tulajdonos" } }).then(vissza).catch(e => { Crm.baj(e); vissza(); });
+        };
+        PageManager.show("new");
     }
 
-    // ===================== ÁTTEKINTÉS =====================
+    // ===================== ABLAKOK =====================
 
-    static attekintes(body) {
-        Crm.betolt(body);
-        Crm.api("/attekintes").then(a => {
-            Crm.badge(a.beerkezett);
-            Crm.ajanlatDb = a.uj_ajanlat || 0;
-            document.querySelectorAll(".crmOfferBadge").forEach(ob => { ob.textContent = Crm.ajanlatDb; ob.hidden = !Crm.ajanlatDb; });
-            if (typeof CrmReq !== "undefined") CrmReq.badge(a.uj_keres || 0);
-            const most = new Date();
-            const vege = new Date(); vege.setHours(23, 59, 59, 999);
-            const kesik = a.feladatok.filter(f => Crm.helyi(f.hatarido) < most && Crm.helyi(f.hatarido).toDateString() !== most.toDateString());
-            const ma = a.feladatok.filter(f => Crm.helyi(f.hatarido).toDateString() === most.toDateString());
-            const kesobb = a.feladatok.filter(f => Crm.helyi(f.hatarido) > vege);
-
-            const csempe = (n, kulcs, szin, adat) => `
-                <button type="button" class="agTile ${szin}" ${adat}>
-                    <span class="agTileIcon" aria-hidden="true"><i class="fa-solid ${{ uj: "fa-star", kapcsolat: "fa-phone", aktiv: "fa-fire", targyalas: "fa-scale-balanced", nyert: "fa-trophy" }[kulcs] || "fa-circle"}"></i></span>
-                    <b>${n}</b><span>${Crm.t("crmSt_" + kulcs)}</span>
-                </button>`;
-
-            body.innerHTML = `
-                ${Crm.ter && typeof CrmReq !== "undefined" ? CrmReq.gyorsHtml() : ""}
-                ${Crm.ter && (a.uj_keres || a.hivas_jelzes) ? `
-                <button type="button" class="crmInboxAlert crmReqAlert mb-4" data-go="keresek">
-                    <i class="fa-solid fa-bell-concierge" aria-hidden="true"></i>
-                    <span class="flex-fill text-start"><b>${[a.uj_keres ? Crm.t("mkNewReqs", { n: a.uj_keres }) : "", a.hivas_jelzes ? Crm.t("mkCallSignals", { n: a.hivas_jelzes }) : ""].filter(Boolean).join(" · ")}</b><span class="d-block small">${Crm.t("mkNewReqsHint")}</span></span>
-                    <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-                </button>` : ""}
-                <div class="agTiles mb-4">
-                    ${csempe(a.allapotok.uj, "uj", "blue", `data-st="uj"`)}
-                    ${csempe(a.allapotok.kapcsolat, "kapcsolat", "", `data-st="kapcsolat"`)}
-                    ${csempe(a.allapotok.aktiv, "aktiv", "green", `data-st="aktiv"`)}
-                    ${csempe(a.allapotok.targyalas, "targyalas", "amber", `data-st="targyalas"`)}
-                    ${csempe(a.allapotok.nyert, "nyert", "green", `data-st="nyert"`)}
-                </div>
-                ${a.beerkezett ? `
-                <button type="button" class="crmInboxAlert mb-4" id="crmGoInbox">
-                    <i class="fa-solid fa-inbox" aria-hidden="true"></i>
-                    <span class="flex-fill text-start"><b>${Crm.t("crmInboxAlert", { n: a.beerkezett })}</b><span class="d-block small">${Crm.t("crmInboxAlertHint")}</span></span>
-                    <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-                </button>` : ""}
-                ${a.uj_ajanlat ? `
-                <button type="button" class="crmInboxAlert crmOfferAlert mb-4" data-go="ajanlatok">
-                    <i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i>
-                    <span class="flex-fill text-start"><b>${Crm.t("ofNewOffers", { n: a.uj_ajanlat })}</b><span class="d-block small">${Crm.t("ofNewOffersHint")}</span></span>
-                    <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-                </button>` : ""}
-                ${a.lezaratlan.length ? `
-                <div class="crmInboxAlert crmResultAlert mb-4">
-                    <i class="fa-solid fa-clipboard-question" aria-hidden="true"></i>
-                    <span class="flex-fill text-start"><b>${Crm.t("crmUnresolved", { n: a.lezaratlan.length })}</b>
-                        <span class="d-block small">${a.lezaratlan.slice(0, 3).map(m => `<a href="#" data-eredmeny="${m.id}">${Crm.esc(m.ugyfel_nev || "")} · ${Crm.hatarido(m.kezdet)}</a>`).join(" · ")}</span></span>
-                </div>` : ""}
-                <div class="row g-4">
-                    <div class="col-lg-7">
-                        <div class="card mb-4">
-                            <div class="card-header d-flex justify-content-between align-items-center">
-                                <h6 class="mb-0"><i class="fa-regular fa-calendar" aria-hidden="true"></i> ${Crm.t("crmUpcomingViewings")}</h6>
-                                <button type="button" class="btn btn-link btn-sm p-0" data-go="megtekintesek">${Crm.t("crmCalendar")}</button>
-                            </div>
-                            ${a.megtekintesek.length ? `<div class="list-group list-group-flush">${a.megtekintesek.map(m => Crm.megtSor(m)).join("")}</div>`
-                                : `<div class="card-body small text-body-secondary">${Crm.t("crmNoUpcoming")} <button type="button" class="btn btn-link btn-sm p-0" data-ujmegt="1">${Crm.t("crmNewViewing")}</button></div>`}
-                        </div>
-                        <div class="card mb-4">
-                            <div class="card-header d-flex justify-content-between align-items-center">
-                                <h6 class="mb-0"><i class="fa-solid fa-list-check" aria-hidden="true"></i> ${Crm.t("crmTasksDue")}</h6>
-                                <button type="button" class="btn btn-link btn-sm p-0" data-go="feladatok">${Crm.t("crmAll")}</button>
-                            </div>
-                            ${a.feladatok.length ? `
-                            <div class="list-group list-group-flush">
-                                ${kesik.length ? `<div class="crmGroupHead text-danger">${Crm.t("crmLate")} (${kesik.length})</div>${kesik.map(f => Crm.feladatSor(f)).join("")}` : ""}
-                                ${ma.length ? `<div class="crmGroupHead">${Crm.t("crmToday")} (${ma.length})</div>${ma.map(f => Crm.feladatSor(f)).join("")}` : ""}
-                                ${kesobb.length ? `<div class="crmGroupHead">${Crm.t("crmNext7")} (${kesobb.length})</div>${kesobb.map(f => Crm.feladatSor(f)).join("")}` : ""}
-                            </div>` : `<div class="card-body small text-body-secondary">${Crm.t("crmNoTasksDue")}</div>`}
-                        </div>
-                    </div>
-                    <div class="col-lg-5">
-                        <div class="card mb-4">
-                            <div class="card-header"><h6 class="mb-0"><i class="fa-regular fa-clock" aria-hidden="true"></i> ${Crm.t("crmCold")}</h6></div>
-                            ${a.hidegek.length ? `
-                            <ul class="list-group list-group-flush">
-                                ${a.hidegek.map(u => `
-                                    <li class="list-group-item d-flex align-items-center gap-2">
-                                        <button type="button" class="btn btn-link p-0 text-start flex-fill text-truncate" data-ugyfel="${u.id}">${Crm.esc(u.nev)}</button>
-                                        ${Crm.allapotBadge(u.allapot)}
-                                        <span class="small text-body-secondary text-nowrap">${Utils.ago(u.utolso_kapcsolat || u.created_at)}</span>
-                                    </li>`).join("")}
-                            </ul>` : `<div class="card-body small text-success"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> ${Crm.t("crmColdNone")}</div>`}
-                        </div>
-                        <div class="card">
-                            <div class="card-header"><h6 class="mb-0"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> ${Crm.t("crmRecent")}</h6></div>
-                            ${a.tevekenysegek.length ? `
-                            <ul class="list-group list-group-flush">
-                                ${a.tevekenysegek.map(t => `
-                                    <li class="list-group-item small">
-                                        <button type="button" class="btn btn-link p-0 fw-semibold" data-ugyfel="${t.ugyfel_id}">${Crm.esc(t.ugyfel_nev)}</button>
-                                        <span class="text-body-secondary"> · ${Crm.tevCim(t)} · ${Utils.ago(t.created_at)}</span>
-                                    </li>`).join("")}
-                            </ul>` : `<div class="card-body small text-body-secondary">${Crm.t("crmRecentNone")}</div>`}
-                        </div>
-                    </div>
-                </div>
-                ${!a.nyitott && !a.feladatok.length ? `
-                <div class="crmStart mt-4">
-                    <h6>${Crm.t("crmStartTitle")}</h6>
-                    <ol class="small mb-0">
-                        <li>${Crm.t("crmStart1")}</li>
-                        <li>${Crm.t("crmStart2")}</li>
-                        <li>${Crm.t("crmStart3")}</li>
-                    </ol>
-                </div>` : ""}`;
-
-            body.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { Crm.szuro.allapot = b.dataset.st; Crm.nezet = "ugyfelek"; Crm.keret(); });
-            body.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { Crm.nezet = b.dataset.go; Crm.keret(); });
-            if (Crm.ter && typeof CrmReq !== "undefined") CrmReq.gyorsKot(body);
-            const gi = body.querySelector("#crmGoInbox");
-            if (gi) gi.onclick = () => { Crm.nezet = "beerkezo"; Crm.keret(); };
-            Crm.kotesek(body);
-        }).catch(e => { body.innerHTML = `<div class="alert alert-danger">${Crm.hiba(e)}</div>`; });
+    // Egységes ablak: telefonon alulról felcsúszó lap. o: { cim, test, lab, meret, form: fn }
+    static ablak(azon, o) {
+        const { el, tartalom, modal } = Svc.modal(azon, o.meret || "");
+        el.classList.add("wkAblak");
+        const cimke = azon + "Cim";
+        el.setAttribute("aria-labelledby", cimke);
+        const D = el.querySelector(".modal-dialog");
+        D.classList.remove("modal-fullscreen-md-down");
+        tartalom.innerHTML = `
+            ${o.form ? `<form class="wkAblakForm" novalidate>` : ""}
+            <div class="modal-header"><h2 class="modal-title" id="${cimke}">${o.cim}</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${Crm.esc(Crm.t("crmClose"))}"></button></div>
+            <div class="modal-body">${o.test}</div>
+            ${o.lab ? `<div class="modal-footer">${o.lab}</div>` : ""}
+            ${o.form ? "</form>" : ""}`;
+        // Amíg nem írt bele semmit, mellékattintással és Esc-kel is bezárul; utána csak a gombokkal, hogy ne vesszen el
+        const zarhato = v => { modal._config.backdrop = v ? true : "static"; modal._config.keyboard = v; };
+        zarhato(true);
+        if (o.form) {
+            const f = tartalom.querySelector("form");
+            f.onsubmit = e => { e.preventDefault(); o.form(); };
+            ["input", "change"].forEach(x => f.addEventListener(x, () => zarhato(false), { once: true }));
+            f.addEventListener("click", e => { if (e.target.closest(".wkOra, .wkNap, .wkChip")) zarhato(false); });
+        }
+        const alatta = [...document.querySelectorAll(".modal.show")].filter(x => x !== el).length;
+        el.style.zIndex = alatta ? 1055 + alatta * 10 : "";
+        if (alatta) {
+            el.addEventListener("shown.bs.modal", () => { const h = [...document.querySelectorAll(".modal-backdrop")].pop(); if (h) h.style.zIndex = 1054 + alatta * 10; }, { once: true });
+            el.addEventListener("hidden.bs.modal", () => { if (document.querySelector(".modal.show")) document.body.classList.add("modal-open"); }, { once: true });
+        }
+        // Bezárás után a tartalom lekerül az oldalról (ne legyen két egyforma azonosítójú mező), de a hívó még eléri
+        let gyoker = tartalom;
+        el.addEventListener("hidden.bs.modal", () => { const f = document.createElement("div"); f.append(...tartalom.childNodes); gyoker = f; }, { once: true });
+        modal.show();
+        const $ = s => gyoker.querySelector(s);
+        if (o.fokusz && window.matchMedia("(pointer: fine)").matches) el.addEventListener("shown.bs.modal", () => { const f = $(o.fokusz); if (f) f.focus(); }, { once: true });
+        return { el, get tartalom() { return gyoker; }, modal, $, $$: s => [...gyoker.querySelectorAll(s)] };
     }
+    static mentGomb(szoveg, azon = "wkMent") { return `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${Crm.t("crmCancel")}</button><button type="submit" class="btn btn-primary" id="${azon}">${szoveg || Crm.t("crmSave")}</button>`; }
+    static hibaSor(id = "wkHiba") { return `<p class="wkHibaSor" id="${id}" role="alert" hidden></p>`; }
 
-    // Közös kötések: ügyfél megnyitása, feladat kész
-    static kotesek(root) {
-        root.querySelectorAll("[data-ugyfel]").forEach(b => b.onclick = e => { e.preventDefault(); Crm.ugyfelNyit(b.dataset.ugyfel); });
-        root.querySelectorAll("[data-kesz]").forEach(cb => cb.onchange = () => {
-            cb.disabled = true;
-            Crm.api(`/feladatok/${cb.dataset.kesz}/kesz`, { method: "POST", body: { kesz: cb.checked } })
-                .then(() => { Crm.jelez(Crm.t(cb.checked ? "crmTaskDone" : "crmTaskReopened")); Crm.frissit(); })
-                .catch(e => { cb.disabled = false; cb.checked = !cb.checked; alert(Crm.hiba(e)); });
+    // Megerősítés (a böngésző ablaka helyett)
+    static kerdez(szoveg, { ok, veszely = false } = {}) {
+        return new Promise(kesz => {
+            let valasz = false;
+            const a = Crm.ablak("wkKerdez", { cim: Crm.t("wkSure"), meret: "modal-sm", test: `<p class="mb-0">${Crm.esc(szoveg)}</p>`,
+                lab: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${Crm.t("crmCancel")}</button><button type="button" class="btn ${veszely ? "btn-danger" : "btn-primary"}" data-ok>${ok || Crm.t("wkYes")}</button>` });
+            a.$("[data-ok]").onclick = () => { valasz = true; a.modal.hide(); };
+            a.el.addEventListener("hidden.bs.modal", () => kesz(valasz), { once: true });
         });
-        root.querySelectorAll("[data-fszerk]").forEach(b => b.onclick = () => Crm.feladatSzerk(JSON.parse(b.dataset.fszerk)));
-        root.querySelectorAll("[data-eredmeny]").forEach(b => b.onclick = e => { e.preventDefault(); Crm.megtNyit(b.dataset.eredmeny, true); });
-        root.querySelectorAll("[data-megt]").forEach(b => b.onclick = e => { e.preventDefault(); Crm.megtNyit(b.dataset.megt); });
-        root.querySelectorAll("[data-ujmegt]").forEach(b => b.onclick = () => Crm.megtSzerk(null));
-        root.querySelectorAll("[data-ingatlan]").forEach(b => b.onclick = e => { e.preventDefault(); Crm.ingatlanNyit(b.dataset.ingatlan); });
     }
 
-    static feladatSor(f, ugyfelNelkul = false) {
-        const kesik = !f.kesz && Crm.kesik(f.hatarido);
-        const adat = Crm.esc(JSON.stringify({ id: f.id, cim: f.cim, hatarido: f.hatarido, fontos: f.fontos, felelos_id: f.felelos_id, ugyfel_id: f.ugyfel_id, ugyfel_nev: f.ugyfel_nev }));
-        return `
-            <div class="list-group-item crmTask ${f.kesz ? "done" : ""}">
-                <input class="form-check-input" type="checkbox" data-kesz="${f.id}" ${f.kesz ? "checked" : ""} aria-label="${Crm.esc(Crm.t("crmMarkDone"))}">
-                <div class="flex-fill min-w-0">
-                    <button type="button" class="btn btn-link p-0 text-start crmTaskTitle" data-fszerk="${adat}">${f.fontos ? `<i class="fa-solid fa-flag text-danger" aria-hidden="true"></i> ` : ""}${Crm.esc(f.cim)}</button>
-                    <div class="small text-body-secondary">
-                        ${f.hatarido ? `<span class="${kesik ? "text-danger fw-semibold" : ""}"><i class="fa-regular fa-clock" aria-hidden="true"></i> ${Crm.hatarido(f.hatarido)}</span>` : Crm.t("crmNoDue")}
-                        ${!ugyfelNelkul && f.ugyfel_id ? ` · <a href="#" data-ugyfel="${f.ugyfel_id}">${Crm.esc(f.ugyfel_nev || "")}</a>` : ""}
-                        ${!ugyfelNelkul && f.ugyfel_telefon ? ` · <a href="tel:${Crm.esc(f.ugyfel_telefon)}">${Crm.esc(f.ugyfel_telefon)}</a>` : ""}
-                        ${Crm.vezeto && f.felelos_id && f.felelos_id !== Crm.en ? ` · <i class="fa-regular fa-user" aria-hidden="true"></i> ${Crm.esc(f.felelos_nev || Crm.tagNev(f.felelos_id))}` : ""}
-                    </div>
-                </div>
-            </div>`;
-    }
-
-    // ===================== ÜGYFELEK =====================
-
-    static nezetValto() {
-        return `
-            <div class="btn-group btn-group-sm" role="group" aria-label="${Crm.esc(Crm.t("crmViewMode"))}">
-                <button type="button" class="btn ${Crm.ugyfelNezet === "lista" ? "btn-primary" : "btn-outline-secondary"}" data-unezet="lista"><i class="fa-solid fa-list" aria-hidden="true"></i> ${Crm.t("crmViewList")}</button>
-                <button type="button" class="btn ${Crm.ugyfelNezet === "tabla" ? "btn-primary" : "btn-outline-secondary"}" data-unezet="tabla"><i class="fa-solid fa-table-columns" aria-hidden="true"></i> ${Crm.t("crmViewBoard")}</button>
-            </div>`;
-    }
-
-    static nezetValtoKot(body) {
-        body.querySelectorAll("[data-unezet]").forEach(b => b.onclick = () => { Crm.ugyfelNezet = b.dataset.unezet; Crm.ugyfelek(body); });
-    }
-
-    // Ügyfelek: felül a fázisok (fülek darabszámmal), alatta a kereső és a gyors szűrők
-    // (gombok, nem lenyíló listák), a lista kártyákból áll: ki, milyen fázisban, mi a
-    // következő lépés (megtekintés / feladat), melyik ingatlan, mikor beszéltetek utoljára.
-    static FAZIS_FULEK = ["nyitott", "uj", "kapcsolat", "aktiv", "targyalas", "nyert", "lezart", ""];
-
-    static ugyfelek(body) {
-        if (Crm.ugyfelNezet === "tabla") return Crm.kanban(body);
-        const f = Crm.szuro;
-        if (f.fokusz === undefined) f.fokusz = "";
-        Crm.betolt(body);
-        const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
-        Crm.api("/ugyfelek?" + qs).then(v => {
-            const L = v.ugyfelek;
-            const esc = Crm.esc;
-            const fz = v.fazisok || {};
-            const db = k => k === "nyitott" ? Crm.NYITOTT.reduce((s, a) => s + (fz[a] || 0), 0)
-                : k === "lezart" ? (fz.elvesztett || 0) + (fz.inaktiv || 0)
-                : k === "" ? Object.values(fz).reduce((s, n) => s + n, 0) : (fz[k] || 0);
-            const fk = v.fokusz || {};
-            const tobbTag = Crm.vezeto && Crm.tagok.length > 1;
-            const szurt = !!(f.q || f.szerep || f.felelos || f.cimke || f.fokusz);
-
-            const kovetkezo = u => {
-                if (u.kov_megt) return `<span class="crmNext megt"><i class="${Crm.tipusIkon(u.kov_megt_tipus)}" aria-hidden="true"></i> ${Crm.t("evT_" + (u.kov_megt_tipus || "megtekintes"))}: ${Crm.hatarido(u.kov_megt)}${u.kov_megt_cim ? `<small>${esc(u.kov_megt_cim)}</small>` : ""}</span>`;
-                if (u.kov_feladat) return `<span class="crmNext ${Crm.kesik(u.kov_feladat) ? "late" : "task"}"><i class="fa-solid fa-list-check" aria-hidden="true"></i> ${esc(u.kov_feladat_cim || Crm.t("crmTask"))}<small>${Crm.kesik(u.kov_feladat) ? Crm.t("crmLateSince", { ido: Crm.hatarido(u.kov_feladat) }) : Crm.hatarido(u.kov_feladat)}</small></span>`;
-                if (Crm.NYITOTT.includes(u.allapot)) return `<span class="crmNext none"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> ${Crm.t("crmNoNextStep")}</span>`;
-                return `<span class="crmNext done">–</span>`;
+    // ---------- Választó: gépelésre szűr (ügyfél, ingatlan) ----------
+    // o: { ertek: {id, nev, al}, hely, keres(q) → Promise<[{id, nev, al, kep}]>, uj: { szoveg(q), fn(q) }, valt(v) }
+    static valaszto(el, o) {
+        let ertek = o.ertek && o.ertek.id ? o.ertek : null;
+        let L = [], sor = -1, ido = null, jegy = 0;
+        const azon = "wkv" + (Crm._vn = (Crm._vn || 0) + 1);
+        const rajz = () => {
+            el.classList.add("wkVal");
+            if (ertek) {
+                el.innerHTML = `<div class="wkValKesz">${ertek.kep || ""}<span><b>${Crm.esc(ertek.nev)}</b>${ertek.al ? `<small>${Crm.esc(ertek.al)}</small>` : ""}</span><button type="button" class="wkIk kicsi" aria-label="${Crm.esc(Crm.t("wkPickOther"))}" title="${Crm.esc(Crm.t("wkPickOther"))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>`;
+                el.querySelector("button").onclick = () => { ertek = null; rajz(); if (o.valt) o.valt(null); el.querySelector("input").focus(); };
+                return;
+            }
+            el.innerHTML = `<div class="wkValKer"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" class="form-control" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${azon}" autocomplete="off" spellcheck="false" placeholder="${Crm.esc(o.hely || "")}" aria-label="${Crm.esc(o.cimke || o.hely || "")}"></div><ul class="wkValLista" id="${azon}" role="listbox" hidden></ul>`;
+            const inp = el.querySelector("input"), ul = el.querySelector("ul");
+            const nyit = v => { ul.hidden = !v; inp.setAttribute("aria-expanded", String(v)); };
+            const kivalaszt = n => {
+                if (n === L.length && o.uj) { nyit(false); o.uj.fn(inp.value.trim()); return; }
+                if (!L[n]) return;
+                ertek = L[n]; rajz(); if (o.valt) o.valt(ertek);
             };
-
-            body.innerHTML = `
-                <div class="crmPhaseTabs" role="tablist" aria-label="${esc(Crm.t("crmStatus"))}">
-                    ${Crm.FAZIS_FULEK.map(k => `
-                        <button type="button" role="tab" class="crmPhaseTab ph-${k || "mind"} ${f.allapot === k ? "active" : ""}" aria-selected="${f.allapot === k}" data-fazis="${k}">
-                            <span>${Crm.t(k === "nyitott" ? "crmOpen" : k === "lezart" ? "crmPhaseClosed" : k === "" ? "crmPhaseAll" : "crmSt_" + k)}</span>
-                            <b>${db(k)}</b>
-                        </button>`).join("")}
-                </div>
-
-                <div class="crmToolbar">
-                    <div class="crmSearchBox">
-                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                        <input type="search" class="form-control" id="crmQ" placeholder="${esc(Crm.t("crmSearchPh"))}" value="${esc(f.q)}" aria-label="${esc(Crm.t("crmSearch"))}">
-                    </div>
-                    <div class="crmToolRight">
-                        ${Crm.nezetValto()}
-                        <a class="btn btn-sm btn-outline-secondary" href="/api/crm/${Crm.ter}/export.csv" download title="${esc(Crm.t("crmExport"))}" aria-label="${esc(Crm.t("crmExport"))}"><i class="fa-solid fa-file-csv" aria-hidden="true"></i></a>
-                    </div>
-                </div>
-
-                <div class="crmChipRows">
-                    <div class="crmChipRow" role="group" aria-label="${esc(Crm.t("crmFocus"))}">
-                        <span class="crmChipLabel">${Crm.t("crmFocus")}</span>
-                        ${[["lepes", "fa-circle-exclamation"], ["kesik", "fa-clock"], ["hideg", "fa-snowflake"]].map(([k, i]) => `
-                            <button type="button" class="crmChip ${f.fokusz === k ? "active" : ""}" data-fokusz="${k}" aria-pressed="${f.fokusz === k}">
-                                <i class="fa-solid ${i}" aria-hidden="true"></i> ${Crm.t("crmFocus_" + k)} <b>${fk[k] || 0}</b>
-                            </button>`).join("")}
-                    </div>
-                    <div class="crmChipRow" role="group" aria-label="${esc(Crm.t("crmRoles"))}">
-                        <span class="crmChipLabel">${Crm.t("crmWho")}</span>
-                        <button type="button" class="crmChip ${!f.szerep ? "active" : ""}" data-szerep="">${Crm.t("crmAllRoles")}</button>
-                        ${Crm.SZEREPEK.map(r => `<button type="button" class="crmChip ${f.szerep === r ? "active" : ""}" data-szerep="${r}">${Crm.t("crmRole_" + r)}</button>`).join("")}
-                    </div>
-                    ${tobbTag ? `
-                    <div class="crmChipRow" role="group" aria-label="${esc(Crm.t("crmOwner"))}">
-                        <span class="crmChipLabel">${Crm.t("crmOwner")}</span>
-                        <button type="button" class="crmChip ${!f.felelos ? "active" : ""}" data-felelos="">${Crm.t("crmAllOwners")}</button>
-                        ${Crm.tagok.map(t => `<button type="button" class="crmChip ${String(f.felelos) === String(t.id) ? "active" : ""}" data-felelos="${t.id}">${esc(t.id === Crm.en ? Crm.t("crmMeChip") : t.nev)}</button>`).join("")}
-                        <button type="button" class="crmChip warn ${f.felelos === "nincs" ? "active" : ""}" data-felelos="nincs">${Crm.t("crmNoOwner")}</button>
-                    </div>` : ""}
-                    ${v.cimkek.length ? `
-                    <div class="crmChipRow" role="group" aria-label="${esc(Crm.t("crmTags"))}">
-                        <span class="crmChipLabel">${Crm.t("crmTags")}</span>
-                        ${v.cimkek.map(c => `<button type="button" class="crmChip tag ${f.cimke === c ? "active" : ""}" data-cimke="${esc(c)}">#${esc(c)}</button>`).join("")}
-                    </div>` : ""}
-                </div>
-
-                <div class="crmListHead">
-                    <span class="small text-body-secondary">${Crm.t("crmCount", { n: L.length })}${szurt ? ` · <button type="button" class="btn btn-link btn-sm p-0" id="crmSzuroTorol">${Crm.t("crmFilterClear")}</button>` : ""}</span>
-                    <label class="small text-body-secondary d-flex align-items-center gap-2">${Crm.t("crmSort")}
-                        <select class="form-select form-select-sm w-auto" id="crmFRend">
-                            ${["friss", "kapcsolat", "uj", "nev"].map(r => `<option value="${r}" ${f.rend === r ? "selected" : ""}>${Crm.t("crmSort_" + r)}</option>`).join("")}
-                        </select>
-                    </label>
-                </div>
-
-                ${L.length ? `
-                <div class="crmClientList">
-                    ${L.map(u => `
-                        <article class="crmClient st-${esc(u.allapot)}" data-sor="${u.id}" tabindex="0" aria-label="${esc(u.nev)}">
-                            <div class="crmClientMain">
-                                <span class="crmAvatar" aria-hidden="true">${esc((u.nev || "?").trim().split(/\s+/).map(x => x[0]).slice(0, 2).join("").toUpperCase())}</span>
-                                <div class="min-w-0">
-                                    <button type="button" class="btn btn-link p-0 fw-semibold text-start crmClientName" data-ugyfel="${u.id}">${esc(u.nev)}</button>
-                                    <div class="crmClientMeta">
-                                        ${Crm.allapotBadge(u.allapot)} ${Crm.szerepek(u.szerepek)}
-                                        ${(u.cimkek || []).map(c => `<span class="crmTag">#${esc(c)}</span>`).join(" ")}
-                                    </div>
-                                    <div class="crmClientContact small">
-                                        ${u.telefon ? `<a href="tel:${esc(u.telefon)}"><i class="fa-solid fa-phone" aria-hidden="true"></i> ${esc(u.telefon)}</a>` : ""}
-                                        ${u.email && !/@teszt\.invalid$/.test(u.email) ? `<a href="mailto:${esc(u.email)}" class="text-truncate"><i class="fa-regular fa-envelope" aria-hidden="true"></i> ${esc(u.email)}</a>` : ""}
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="crmClientNext">
-                                <span class="crmColLabel">${Crm.t("crmNextStep")}</span>
-                                ${kovetkezo(u)}
-                            </div>
-                            <div class="crmClientProp">
-                                <span class="crmColLabel">${Crm.t("crmProps")}</span>
-                                ${u.elso_ingatlan ? `<span class="text-truncate"><i class="fa-solid fa-house" aria-hidden="true"></i> ${esc(u.elso_ingatlan)}</span>${u.ingatlan_db > 1 ? `<small>+${u.ingatlan_db - 1}</small>` : ""}` : `<span class="text-body-secondary">–</span>`}
-                            </div>
-                            <div class="crmClientLast">
-                                <span class="crmColLabel">${Crm.t("crmLastContact")}</span>
-                                <span class="${u.utolso_kapcsolat && (Date.now() - new Date(u.utolso_kapcsolat).getTime()) > 14 * 86400000 && Crm.NYITOTT.includes(u.allapot) ? "text-warning fw-semibold" : ""}">${u.utolso_kapcsolat ? Utils.ago(u.utolso_kapcsolat) : Crm.t("crmNever")}</span>
-                                ${tobbTag ? `<small>${esc(u.felelos_nev || Crm.t("crmNoOwner"))}</small>` : ""}
-                            </div>
-                        </article>`).join("")}
-                </div>` : `
-                <div class="emptyState">
-                    <i class="fa-solid fa-address-book"></i>
-                    <h5>${Crm.t(szurt || f.allapot !== "nyitott" ? "crmNoMatch" : "crmEmpty")}</h5>
-                    <p>${Crm.t("crmEmptyHint")}</p>
-                    <button type="button" class="btn btn-primary btn-sm" id="crmUres"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> ${Crm.t("crmNewContact")}</button>
-                </div>`}`;
-
-            const ujra = () => Crm.ugyfelek(body);
-            let t = null;
-            body.querySelector("#crmQ").oninput = e => { clearTimeout(t); t = setTimeout(() => { f.q = e.target.value; ujra(); }, 350); };
-            body.querySelectorAll("[data-fazis]").forEach(b => b.onclick = () => { f.allapot = b.dataset.fazis; ujra(); });
-            body.querySelectorAll("[data-fokusz]").forEach(b => b.onclick = () => { f.fokusz = f.fokusz === b.dataset.fokusz ? "" : b.dataset.fokusz; ujra(); });
-            body.querySelectorAll("[data-szerep]").forEach(b => b.onclick = () => { f.szerep = b.dataset.szerep; ujra(); });
-            body.querySelectorAll("[data-felelos]").forEach(b => b.onclick = () => { f.felelos = b.dataset.felelos; ujra(); });
-            body.querySelectorAll("[data-cimke]").forEach(b => b.onclick = () => { f.cimke = f.cimke === b.dataset.cimke ? "" : b.dataset.cimke; ujra(); });
-            body.querySelector("#crmFRend").onchange = e => { f.rend = e.target.value; ujra(); };
-            const tor = body.querySelector("#crmSzuroTorol");
-            if (tor) tor.onclick = () => { Object.assign(f, { q: "", szerep: "", felelos: "", cimke: "", fokusz: "" }); ujra(); };
-            const u = body.querySelector("#crmUres");
-            if (u) u.onclick = () => Crm.ugyfelSzerk(null);
-            Crm.nezetValtoKot(body);
-            body.querySelectorAll("[data-sor]").forEach(el => {
-                el.onclick = e => { if (e.target.closest("a,button")) return; Crm.ugyfelNyit(el.dataset.sor); };
-                el.onkeydown = e => { if (e.key === "Enter" && e.target === el) Crm.ugyfelNyit(el.dataset.sor); };
-            });
-            Crm.kotesek(body);
-            if (f.q) { const q = body.querySelector("#crmQ"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
-        }).catch(e => { body.innerHTML = `<div class="alert alert-danger">${Crm.hiba(e)}</div>`; });
+            const listaz = () => {
+                const q = inp.value.trim();
+                ul.innerHTML = L.map((x, n) => `<li role="option" id="${azon}-${n}" data-n="${n}" aria-selected="${n === sor}">${x.kep || ""}<span><b>${Crm.esc(x.nev)}</b>${x.al ? `<small>${Crm.esc(x.al)}</small>` : ""}</span></li>`).join("")
+                    + (o.uj ? `<li role="option" class="uj" id="${azon}-${L.length}" data-n="${L.length}" aria-selected="${sor === L.length}"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${Crm.esc(o.uj.szoveg(q))}</li>` : "")
+                    || `<li class="nincs">${Crm.t("wkNoHit")}</li>`;
+                if (sor >= 0) inp.setAttribute("aria-activedescendant", `${azon}-${sor}`); else inp.removeAttribute("aria-activedescendant");
+                nyit(true);
+            };
+            const keres = () => { const j = ++jegy; o.keres(inp.value.trim()).then(l => { if (j !== jegy || !el.isConnected) return; L = l; sor = -1; listaz(); }).catch(() => { }); };
+            inp.oninput = () => { clearTimeout(ido); ido = setTimeout(keres, 180); };
+            inp.onfocus = keres;
+            inp.onblur = () => setTimeout(() => nyit(false), 180);
+            inp.onkeydown = e => {
+                const max = L.length - (o.uj ? 0 : 1);
+                if (e.key === "ArrowDown") { e.preventDefault(); sor = Math.min(max, sor + 1); listaz(); }
+                else if (e.key === "ArrowUp") { e.preventDefault(); sor = Math.max(0, sor - 1); listaz(); }
+                else if (e.key === "Enter") { if (!ul.hidden) { e.preventDefault(); kivalaszt(sor < 0 ? 0 : sor); } }
+                else if (e.key === "Escape" && !ul.hidden) { e.stopPropagation(); nyit(false); }
+            };
+            ul.onmousedown = e => { const li = e.target.closest("li[data-n]"); if (li) { e.preventDefault(); kivalaszt(Number(li.dataset.n)); } };
+        };
+        rajz();
+        return { get ertek() { return ertek; }, allit(v) { ertek = v; rajz(); if (o.valt) o.valt(v); }, fokusz() { const i = el.querySelector("input"); if (i) i.focus(); }, hibas() { el.classList.add("hibas"); this.fokusz(); setTimeout(() => el.classList.remove("hibas"), 2500); } };
     }
 
-    // ---------- Új / szerkesztés ----------
+    static keresUgyfel(q) {
+        return Crm.api("/ugyfelek?" + new URLSearchParams({ q, db: 12, rend: q ? "nev" : "friss" })).then(v => Crm.jegyez(v.ugyfelek).map(Crm.valUgyfel));
+    }
+    static valUgyfel(u) { return { id: u.id, nev: u.nev, al: [u.telefon, Crm.szerepNev(u)].filter(Boolean).join(", ") }; }
+    static keresIngatlan(q) {
+        return Crm.api("/ingatlan-kereso?q=" + encodeURIComponent(q)).then(L => Crm.jegyez(L.slice(0, 12), "I").map(Crm.valIngatlan));
+    }
+    static valIngatlan(i) { return { id: i.id, nev: i.cim || Types.label(i.tipus), al: [`IP-${i.id}`, i.ar ? Utils.price(i) : "", i.sajat === false ? Crm.t("crmNotOurs") : ""].filter(Boolean).join(", "), kep: Crm.ingKep(i, "wkKep kicsi") }; }
+
+    // ---------- Gomb-választó (rádiógombok): fajta, kimenet, mikor ----------
+    static gombok(nev, lista, kivalasztott, osztaly = "") {
+        return `<div class="wkGombSor ${osztaly}" role="radiogroup">${lista.map(([k, szoveg, ikon], n) => `
+            <label class="wkGomb"><input type="radio" name="${nev}" value="${Crm.esc(k)}" ${k === kivalasztott ? "checked" : ""}><span>${ikon ? `<i class="${ikon}" aria-hidden="true"></i> ` : ""}${szoveg}</span></label>`).join("")}</div>`;
+    }
+
+    // ===================== MI TÖRTÉNT? (gyors rögzítés) =====================
+    // Egy ablakban: mi volt, pár szó, mi lett kész vele, és mikor keresed újra.
+
+    static MIKOR = [["", "wkF_none"], ["1", "wkF_1"], ["3", "wkF_3"], ["7", "wkF_7"], ["30", "wkF_30"], ["d", "wkF_date"]];
+
+    static rogzitoHtml(u, { tipus = "hivas", feladatok = [] } = {}) {
+        const holnap = new Date(Date.now() + 86400000);
+        return `
+            ${Crm.gombok("wrTip", Crm.TEV.map(x => [x.k, Crm.t("crmTev_" + x.k), x.ikon]), tipus, "tip")}
+            <div data-kimenet ${tipus === "hivas" ? "" : "hidden"}>${Crm.gombok("wrKim", Crm.KIMENET.map(k => [k, Crm.t("wkK_" + k)]), "", "kis")}</div>
+            <textarea class="form-control" data-szoveg rows="2" maxlength="3900" placeholder="${Crm.esc(Crm.t("wkLogPh"))}" aria-label="${Crm.esc(Crm.t("wkLogPh"))}"></textarea>
+            ${feladatok.length ? `<fieldset class="wkKeszek"><legend>${Crm.t("wkLogDone")}</legend>${feladatok.map(f => `<label class="form-check"><input class="form-check-input" type="checkbox" value="${f.id}" data-keszf ${f.hatarido && Crm.napKul(Crm.helyi(f.hatarido)) <= 0 ? "checked" : ""}><span class="form-check-label">${Crm.esc(f.cim)}</span></label>`).join("")}</fieldset>` : ""}
+            <div class="wkUjra"><span class="wkMezoCim">${Crm.t("wkLogNext")}</span>
+                ${Crm.gombok("wrMik", Crm.MIKOR.map(([k, c]) => [k, Crm.t(c)]), "", "kis")}
+                <input type="datetime-local" class="form-control" data-datum value="${Crm.ymd(holnap)}T10:00" aria-label="${Crm.esc(Crm.t("crmDue"))}" hidden></div>
+            ${Crm.hibaSor()}`;
+    }
+
+    // Összeszedi és elküldi; siker esetén true
+    static rogzitoKuld(root, u) {
+        const ertek = n => (root.querySelector(`input[name="${n}"]:checked`) || {}).value || "";
+        const tipus = ertek("wrTip"), mik = ertek("wrMik");
+        const kimenet = tipus === "hivas" ? ertek("wrKim") : "";
+        const szoveg = root.querySelector("[data-szoveg]").value.trim();
+        const kesz = [...root.querySelectorAll("[data-keszf]:checked")].map(x => Number(x.value));
+        let kovetkezo = null;
+        if (mik) {
+            const d = new Date(Date.now() + (Number(mik) || 0) * 86400000);
+            const ido = mik === "d" ? root.querySelector("[data-datum]").value : `${Crm.ymd(d)}T10:00`;
+            if (ido) kovetkezo = { ido, cim: Crm.t(kimenet === "nem_vette_fel" ? "wkCallAgain" : "crmFollowUpTitle", { nev: u.nev }) };
+        }
+        const hiba = root.querySelector("#wkHiba");
+        hiba.hidden = true;
+        if (!szoveg && !kimenet && !kesz.length && !kovetkezo) {
+            hiba.textContent = Crm.t("wkLogEmpty"); hiba.hidden = false;
+            root.querySelector("[data-szoveg]").focus();
+            return Promise.resolve(false);
+        }
+        return Crm.api(`/ugyfelek/${u.id}/rogzit`, { method: "POST", body: { tipus, kimenet, szoveg, kesz, kovetkezo } })
+            .then(() => { Crm.jelez(kovetkezo ? Crm.t("wkLoggedNext", { mikor: Crm.mikor(kovetkezo.ido) }) : Crm.t("crmLogged")); return true; })
+            .catch(e => { hiba.textContent = Crm.hiba(e); hiba.hidden = false; return false; });
+    }
+    static rogzitoKot(root) {
+        root.querySelectorAll('input[name="wrTip"]').forEach(r => r.onchange = () => { root.querySelector("[data-kimenet]").hidden = r.value !== "hivas"; });
+        root.querySelectorAll('input[name="wrKim"]').forEach(r => r.onchange = () => {
+            // nem vette fel: magától holnapra kínálja
+            const m = root.querySelector('input[name="wrMik"][value="1"]');
+            if (r.value === "nem_vette_fel" && !(root.querySelector('input[name="wrMik"]:checked') || {}).value) m.checked = true;
+        });
+        root.querySelectorAll('input[name="wrMik"]').forEach(r => r.onchange = () => { root.querySelector("[data-datum]").hidden = r.value !== "d"; });
+    }
+
+    static rogzito(id, ujra, { tipus, szam } = {}) {
+        const mutat = u => {
+            const feladatok = (u.feladatok || []).filter(f => !f.kesz);
+            const a = Crm.ablak("wkRogzito", {
+                cim: Crm.esc(u.nev),
+                test: `${szam ? `<a class="wkSzam" href="tel:${Crm.esc(Crm.tel(szam))}"><i class="fa-solid fa-phone" aria-hidden="true"></i> ${Crm.esc(szam)}</a>` : ""}${Crm.rogzitoHtml(u, { tipus: tipus || "hivas", feladatok })}`,
+                lab: `<button type="button" class="btn btn-link me-auto" data-idopont><i class="fa-regular fa-calendar-plus" aria-hidden="true"></i> ${Crm.t("wkLogBook")}</button>${Crm.mentGomb()}`,
+                form: () => kuld().then(ok => { if (ok) { a.modal.hide(); if (ujra) ujra(); } })
+            });
+            Crm.rogzitoKot(a.tartalom);
+            const kuld = () => { a.$("#wkMent").disabled = true; return Crm.rogzitoKuld(a.tartalom, u).then(ok => { if (!ok && a.$("#wkMent")) a.$("#wkMent").disabled = false; return ok; }); };
+            // Ha közben időpontot egyeztettetek: amit beírtál, elmentődik, és jön az időpont
+            a.$("[data-idopont]").onclick = () => {
+                const van = a.$("[data-szoveg]").value.trim() || a.$('input[name="wrKim"]:checked');
+                const tovabb = () => { a.modal.hide(); Crm.megtSzerk({ ugyfel_id: u.id, ugyfel_nev: u.nev, felelos_id: u.felelos_id || Crm.en, tipus: Crm.csakElado(u) ? "talalkozo" : "megtekintes" }, ujra); };
+                if (van) kuld().then(ok => { if (ok) tovabb(); }); else tovabb();
+            };
+        };
+        Crm.api(`/ugyfelek/${id}`).then(u => { Crm.jegyez([u]); mutat(u); }).catch(Crm.baj);
+    }
+
+    // ===================== ÜGYFÉL FELVÉTELE / SZERKESZTÉSE =====================
+    // Elöl a lényeg (név, telefon, vevő vagy eladó, mit keres / melyik ingatlan), a többi egy lenyíló részben.
 
     static ugyfelSzerk(u, utana) {
         const uj = !u || !u.id;
-        u = u || { szerepek: [], cimkek: [], allapot: "uj", felelos_id: Crm.en, igeny: null };
+        u = { szerepek: [], cimkek: [], felelos_id: Crm.en, ...(u || {}) };
         const i = u.igeny || {};
-        const { tartalom, modal } = Svc.modal("crmSzerk", "modal-lg");
         const esc = Crm.esc;
-        tartalom.innerHTML = `
-            <div class="modal-header">
-                <h5 class="modal-title">${Crm.t(uj ? "crmNewContact" : "crmEditContact")}</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${esc(Crm.t("crmClose"))}"></button>
-            </div>
-            <form class="modal-body" id="crmSzerkForm" novalidate>
-                <div class="row g-3">
-                    <div class="col-md-6"><label class="form-label small mb-1" for="csNev">${Crm.t("crmName")} *</label><input class="form-control" id="csNev" required maxlength="160" value="${esc(u.nev)}"></div>
-                    <div class="col-md-3"><label class="form-label small mb-1" for="csTel">${Crm.t("crmPhone")}</label><input class="form-control" id="csTel" type="tel" maxlength="40" value="${esc(u.telefon)}"></div>
-                    <div class="col-md-3"><label class="form-label small mb-1" for="csEmail">${Crm.t("crmEmail")}</label><input class="form-control" id="csEmail" type="email" maxlength="160" value="${esc(u.email)}"></div>
-                    <div class="col-md-3"><label class="form-label small mb-1" for="csTel2">${Crm.t("crmPhone2")}</label><input class="form-control form-control-sm" id="csTel2" type="tel" maxlength="40" value="${esc(u.telefon2)}"></div>
-                    <div class="col-md-6"><label class="form-label small mb-1" for="csCim">${Crm.t("crmAddress")}</label><input class="form-control form-control-sm" id="csCim" maxlength="200" value="${esc(u.cim)}"></div>
-                    <div class="col-md-3"><label class="form-label small mb-1" for="csMod">${Crm.t("crmPrefContact")}</label>
-                        <select class="form-select form-select-sm" id="csMod"><option value="">–</option>${["telefon", "whatsapp", "sms", "email", "barmely"].map(m => `<option value="${m}" ${u.kapcsolat_mod === m ? "selected" : ""}>${Crm.t("crmMod_" + m)}</option>`).join("")}</select></div>
-                    <div class="col-12">
-                        <span class="form-label small mb-1 d-block">${Crm.t("crmRoles")}</span>
-                        <div class="d-flex flex-wrap gap-2">${Crm.SZEREPEK.map(s => `
-                            <input type="checkbox" class="btn-check" id="csSz_${s}" value="${s}" ${u.szerepek.includes(s) ? "checked" : ""} autocomplete="off">
-                            <label class="btn btn-sm btn-outline-primary" for="csSz_${s}">${Crm.t("crmRole_" + s)}</label>`).join("")}</div>
-                    </div>
-                    <div class="col-md-4"><label class="form-label small mb-1" for="csAllapot">${Crm.t("crmStatus")}</label>
-                        <select class="form-select" id="csAllapot">${Crm.ALLAPOTOK.map(a => `<option value="${a}" ${u.allapot === a ? "selected" : ""}>${Crm.t("crmSt_" + a)}</option>`).join("")}</select></div>
-                    <div class="col-md-4"><label class="form-label small mb-1" for="csForras">${Crm.t("crmSource")}</label>
-                        <select class="form-select" id="csForras"><option value="">–</option>${Crm.FORRASOK.map(s => `<option value="${s}" ${u.forras === s ? "selected" : ""}>${Crm.t("crmSrc_" + s)}</option>`).join("")}</select></div>
-                    ${Crm.vezeto ? `<div class="col-md-4"><label class="form-label small mb-1" for="csFelelos">${Crm.t("crmOwner")}</label>
-                        <select class="form-select" id="csFelelos">${Crm.tagOpciok(u.felelos_id)}</select></div>` : ""}
-                    <div class="col-12"><label class="form-label small mb-1" for="csCimkek">${Crm.t("crmTags")}</label>
-                        <input class="form-control" id="csCimkek" maxlength="300" value="${esc((u.cimkek || []).join(", "))}" placeholder="${esc(Crm.t("crmTagsPh"))}"></div>
-
-                    <div class="col-12"><h6 class="mt-2 mb-0"><i class="fa-solid fa-magnifying-glass-location" aria-hidden="true"></i> ${Crm.t("crmWish")}</h6>
-                        <p class="small text-body-secondary mb-0">${Crm.t("crmWishHelp")}</p></div>
-                    <div class="col-6 col-md-3"><label class="form-label small mb-1" for="csUgylet">${Crm.t("crmDeal")}</label>
-                        <select class="form-select form-select-sm" id="csUgylet"><option value="">–</option>
-                            <option value="elado" ${i.ugylet === "elado" ? "selected" : ""}>${Types.ugyletLabel("elado")}</option>
-                            <option value="kiado" ${i.ugylet === "kiado" ? "selected" : ""}>${Types.ugyletLabel("kiado")}</option></select></div>
-                    <div class="col-6 col-md-3"><label class="form-label small mb-1" for="csTipus">${Crm.t("crmType")}</label>
-                        <select class="form-select form-select-sm" id="csTipus"><option value="">–</option>${Types.LIST.map(x => `<option value="${x.key}" ${i.tipus === x.key ? "selected" : ""}>${Types.label(x.key)}</option>`).join("")}</select></div>
-                    <div class="col-6 col-md-3"><label class="form-label small mb-1" for="csVaros">${Crm.t("crmCity")}</label><input class="form-control form-control-sm" id="csVaros" maxlength="80" value="${esc(i.varos)}" list="crmVarosok"></div>
-                    <div class="col-6 col-md-3"><label class="form-label small mb-1" for="csKerulet">${Crm.t("crmDistrict")}</label><input class="form-control form-control-sm" id="csKerulet" maxlength="80" value="${esc(i.kerulet)}"></div>
-                    <div class="col-6 col-md-3"><label class="form-label small mb-1" for="csArMin">${Crm.t("crmPriceMin")} (€)</label><input class="form-control form-control-sm" id="csArMin" type="number" min="0" value="${esc(i.ar_min)}"></div>
-                    <div class="col-6 col-md-3"><label class="form-label small mb-1" for="csArMax">${Crm.t("crmPriceMax")} (€)</label><input class="form-control form-control-sm" id="csArMax" type="number" min="0" value="${esc(i.ar_max)}"></div>
-                    <div class="col-6 col-md-3"><label class="form-label small mb-1" for="csSzoba">${Crm.t("crmRoomsMin")}</label><input class="form-control form-control-sm" id="csSzoba" type="number" min="0" max="20" value="${esc(i.szoba_min)}"></div>
-                    <div class="col-6 col-md-3"><label class="form-label small mb-1" for="csNm">${Crm.t("crmAreaMin")} (m²)</label><input class="form-control form-control-sm" id="csNm" type="number" min="0" value="${esc(i.nm_min)}"></div>
-                    <div class="col-12"><label class="form-label small mb-1" for="csJegyzet">${Crm.t("crmNotes")}</label><textarea class="form-control" id="csJegyzet" rows="3" maxlength="4000">${esc(u.jegyzet)}</textarea></div>
-                    <div class="col-12">
-                        <div class="form-check crmConsent">
-                            <input class="form-check-input" type="checkbox" id="csHozza" ${u.hozzajarulas ? "checked" : ""}>
-                            <label class="form-check-label small" for="csHozza">${Crm.t("crmConsent")}${u.hozzajarulas ? ` <span class="text-body-secondary">(${Crm.nap(u.hozzajarulas)})</span>` : ""}</label>
-                        </div>
-                    </div>
+        const mezo = (id, cimke, belul, osztaly = "") => `<div class="wkMezo ${osztaly}"><label for="${id}">${cimke}</label>${belul}</div>`;
+        const a = Crm.ablak("crmSzerk", {
+            cim: !uj ? esc(u.nev) : Crm.t(u.szerepek.length !== 1 ? "crmNewContact" : Crm.eladoE(u) ? "wkNewSeller" : "wkNewBuyer"), meret: "modal-lg", fokusz: uj ? "#csNev" : null,
+            test: `
+                <div class="wkUrlap">
+                    <div class="wkMezo teli"><span class="wkMezoCim">${Crm.t("wkWhoIs")}</span>
+                        <div class="wkGombSor">${Crm.SZEREPEK.map(s => `<label class="wkGomb"><input type="checkbox" value="${s}" data-szerep ${u.szerepek.includes(s) ? "checked" : ""}><span>${Crm.t("wkW_" + s)}</span></label>`).join("")}</div></div>
+                    ${mezo("csNev", Crm.t("crmName") + " *", `<input class="form-control" id="csNev" name="nev" required maxlength="160" autocomplete="off" value="${esc(u.nev)}">`, "teli")}
+                    ${mezo("csTel", Crm.t("crmPhone"), `<input class="form-control" id="csTel" type="tel" inputmode="tel" maxlength="40" autocomplete="off" value="${esc(u.telefon)}">`)}
+                    ${mezo("csEmail", Crm.t("crmEmail"), `<input class="form-control" id="csEmail" type="email" inputmode="email" maxlength="160" autocomplete="off" spellcheck="false" value="${esc(u.email)}">`)}
                 </div>
-                <datalist id="crmVarosok">${(typeof CityManager !== "undefined" ? CityManager.varosok : []).map(c => `<option value="${esc(c.nev)}">`).join("")}</datalist>
-                <div class="alert alert-warning small py-2 mt-3" id="csDup" hidden></div>
-                <div class="alert alert-danger small py-2 mt-3" id="csHiba" hidden></div>
-            </form>
-            <div class="modal-footer">
-                ${!uj && Crm.vezeto ? `<button type="button" class="btn btn-outline-danger me-auto" id="csTorol"><i class="fa-solid fa-trash" aria-hidden="true"></i> ${Crm.t("crmDelete")}</button>` : ""}
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${Crm.t("crmCancel")}</button>
-                <button type="submit" class="btn btn-primary" form="crmSzerkForm" id="csMent">${Crm.t("crmSave")}</button>
-            </div>`;
-        modal.show();
-        setTimeout(() => tartalom.querySelector("#csNev").focus(), 300);
+                <p class="wkFigyel" id="csDup" role="status" hidden></p>
 
-        const $ = s => tartalom.querySelector(s);
+                <section class="wkUrlapResz" data-resz="vevo" hidden>
+                    <h3>${Crm.t("crmWish")}</h3>
+                    <div class="wkUrlap harom">
+                        ${mezo("csTipus", Crm.t("crmType"), `<select class="form-select" id="csTipus"><option value="">${Crm.t("wkAnyDistrict")}</option>${Types.LIST.map(x => `<option value="${x.key}" ${i.tipus === x.key ? "selected" : ""}>${Types.label(x.key)}</option>`).join("")}</select>`)}
+                        ${mezo("csVaros", Crm.t("crmCity"), `<select class="form-select" id="csVaros"></select>`)}
+                        ${mezo("csKerulet", Crm.t("crmDistrict"), `<select class="form-select" id="csKerulet"></select>`)}
+                        ${mezo("csSzoba", Crm.t("crmRoomsMin"), `<input class="form-control" id="csSzoba" type="number" inputmode="numeric" min="0" max="20" value="${esc(i.szoba_min)}">`)}
+                        ${mezo("csArMin", Crm.t("crmPriceMin") + " (€)", `<input class="form-control" id="csArMin" type="number" inputmode="numeric" min="0" step="any" value="${esc(i.ar_min)}">`)}
+                        ${mezo("csArMax", Crm.t("crmPriceMax") + " (€)", `<input class="form-control" id="csArMax" type="number" inputmode="numeric" min="0" step="any" value="${esc(i.ar_max)}">`)}
+                        ${mezo("csNm", Crm.t("crmAreaMin") + " (m²)", `<input class="form-control" id="csNm" type="number" inputmode="numeric" min="0" step="any" value="${esc(i.nm_min)}">`)}
+                        ${mezo("csIgMegj", Crm.t("wkWishNote"), `<input class="form-control" id="csIgMegj" maxlength="500" value="${esc(i.megjegyzes)}" placeholder="${esc(Crm.t("wkWishNotePh"))}">`, "ketto")}
+                    </div>
+                    <p class="wkApro">${Crm.t("wkWishHelp")}</p>
+                </section>
+
+                ${uj ? `
+                <section class="wkUrlapResz" data-resz="elado" hidden>
+                    <h3>${Crm.t("lapProp")}</h3>
+                    <div id="csIng"></div>
+                    <p class="wkApro">${Crm.t("wkSellerPropHelp")}</p>
+                </section>
+                <section class="wkUrlapResz">
+                    <h3>${Crm.t("wkFirstStep")}</h3>
+                    ${Crm.gombok("csElso", [["0", Crm.t("wkFs_0")], ["1", Crm.t("wkFs_1")], ["3", Crm.t("wkFs_3")], ["7", Crm.t("wkFs_7")], ["", Crm.t("wkFs_none")]], "1", "kis")}
+                </section>` : ""}
+
+                <details class="wkTovabb" ${!uj && (u.cim || u.jegyzet || u.telefon2) ? "open" : ""}>
+                    <summary>${Crm.t("wkMoreFields")}</summary>
+                    <div class="wkUrlap">
+                        ${mezo("csForras", Crm.t("crmSource"), `<select class="form-select" id="csForras"><option value="">–</option>${Crm.FORRASOK.map(s => `<option value="${s}" ${u.forras === s ? "selected" : ""}>${Crm.t("crmSrc_" + s)}</option>`).join("")}</select>`)}
+                        ${Crm.vezeto ? mezo("csFelelos", Crm.t("crmOwner"), `<select class="form-select" id="csFelelos">${Crm.tagOpciok(u.felelos_id)}</select>`) : ""}
+                        ${mezo("csTel2", Crm.t("crmPhone2"), `<input class="form-control" id="csTel2" type="tel" maxlength="40" autocomplete="off" value="${esc(u.telefon2)}">`)}
+                        ${mezo("csMod", Crm.t("crmPrefContact"), `<select class="form-select" id="csMod"><option value="">–</option>${["telefon", "whatsapp", "sms", "email", "barmely"].map(m => `<option value="${m}" ${u.kapcsolat_mod === m ? "selected" : ""}>${Crm.t("crmMod_" + m)}</option>`).join("")}</select>`)}
+                        ${mezo("csCim", Crm.t("crmAddress"), `<input class="form-control" id="csCim" maxlength="200" autocomplete="off" value="${esc(u.cim)}">`, "teli")}
+                        ${mezo("csCimkek", Crm.t("crmTags"), `<input class="form-control" id="csCimkek" maxlength="300" autocomplete="off" value="${esc((u.cimkek || []).join(", "))}" placeholder="${esc(Crm.t("crmTagsPh"))}">`, "teli")}
+                        ${mezo("csJegyzet", Crm.t("crmNotes"), `<textarea class="form-control" id="csJegyzet" rows="3" maxlength="4000">${esc(u.jegyzet)}</textarea>`, "teli")}
+                    </div>
+                    <label class="form-check mt-2"><input class="form-check-input" type="checkbox" id="csHozza" ${u.hozzajarulas ? "checked" : ""}><span class="form-check-label">${Crm.t("crmConsent")}${u.hozzajarulas ? ` (${Crm.nap(u.hozzajarulas)})` : ""}</span></label>
+                </details>
+                ${Crm.hibaSor()}`,
+            lab: `${!uj && Crm.vezeto ? `<button type="button" class="btn btn-link text-danger me-auto" id="csTorol">${Crm.t("crmDelete")}</button>` : ""}${Crm.mentGomb(uj ? Crm.t("wkAddClient") : "")}`,
+            form: () => kuld()
+        });
+        const { $, $$ } = a;
+        const szerepek = () => $$("[data-szerep]:checked").map(x => x.value);
+
+        // csak az látszik, ami a szerepéhez kell
+        const reszek = () => {
+            const s = szerepek();
+            const vevo = s.includes("vevo") || s.includes("berlo"), elado = s.includes("elado") || s.includes("berbeado");
+            $('[data-resz="vevo"]').hidden = !vevo;
+            if (uj) $('[data-resz="elado"]').hidden = !elado;
+        };
+        $$("[data-szerep]").forEach(x => x.onchange = reszek);
+
+        // város (kereshető) és a kerületei
+        const varos = $("#csVaros"), ker = $("#csKerulet");
+        const alapVaros = i.varos || (typeof AgencyPage !== "undefined" && AgencyPage.iroda && Crm.ter ? AgencyPage.iroda.varos : "") || "";
+        const kulcs = v => Utils.ekezetNelkul(v);
+        const V = (CityManager.varosok || []).map(c => c.nev);
+        const talalt = V.find(n => kulcs(n) === kulcs(alapVaros)) || "";
+        varos.innerHTML = `<option value="">–</option>${V.map(n => `<option value="${esc(n)}" ${n === talalt ? "selected" : ""}>${esc(CityManager.displayName(n))}</option>`).join("")}${i.varos && !talalt ? `<option selected>${esc(i.varos)}</option>` : ""}`;
+        const keruletek = kiv => {
+            const K = (CityManager.keruletek || []).filter(k => k.varos === varos.value);
+            ker.innerHTML = `<option value="">${Crm.t("wkAnyDistrict")}</option>${K.map(k => `<option value="${esc(k.nev)}" ${kiv && kulcs(k.nev) === kulcs(kiv) ? "selected" : ""}>${esc(CityManager.keruletLabel(k.nev, k.varos))}</option>`).join("")}${kiv && !K.some(k => kulcs(k.nev) === kulcs(kiv)) ? `<option selected>${esc(kiv)}</option>` : ""}`;
+        };
+        varos.onchange = () => keruletek("");
+        keruletek(i.kerulet);
+        const ing = uj ? Crm.valaszto($("#csIng"), { hely: Crm.t("wkPickListing"), keres: Crm.keresIngatlan, ertek: u.ingatlan ? Crm.valIngatlan(u.ingatlan) : null }) : null;
+        reszek();
+
+        // Van-e már ilyen telefonszám / e-mail: mentés előtt szól
         let mindenkepp = false;
-        const kuld = e => {
-            if (e) e.preventDefault();
-            const hibaEl = $("#csHiba");
+        const kuld = () => {
+            const hibaEl = $("#wkHiba");
             hibaEl.hidden = true;
+            const s = szerepek();
+            const vevo = s.includes("vevo") || s.includes("berlo");
+            const nev = $("#csNev").value.trim();
+            if (!nev) { $("#csNev").classList.add("is-invalid"); $("#csNev").focus(); return; }
             const adat = {
-                nev: $("#csNev").value, telefon: $("#csTel").value, email: $("#csEmail").value,
-                szerepek: Crm.SZEREPEK.filter(s => $("#csSz_" + s).checked),
-                allapot: $("#csAllapot").value, forras: $("#csForras").value,
-                cimkek: $("#csCimkek").value.split(",").map(x => x.trim()).filter(Boolean),
-                jegyzet: $("#csJegyzet").value,
+                nev, telefon: $("#csTel").value, email: $("#csEmail").value, szerepek: s, forras: $("#csForras").value,
+                cimkek: $("#csCimkek").value.split(",").map(x => x.trim()).filter(Boolean), jegyzet: $("#csJegyzet").value,
                 telefon2: $("#csTel2").value, cim: $("#csCim").value, kapcsolat_mod: $("#csMod").value, hozzajarulas: $("#csHozza").checked,
-                igeny: { ugylet: $("#csUgylet").value, tipus: $("#csTipus").value, varos: $("#csVaros").value, kerulet: $("#csKerulet").value,
-                    ar_min: $("#csArMin").value, ar_max: $("#csArMax").value, szoba_min: $("#csSzoba").value, nm_min: $("#csNm").value },
+                // vesz vagy bérel: a szerepéből adódik; ha mindkettő jó neki, bármelyik illik hozzá
+                igeny: vevo ? { ugylet: s.includes("vevo") && s.includes("berlo") ? null : s.includes("berlo") ? "kiado" : "elado", tipus: $("#csTipus").value, varos: varos.value, kerulet: ker.value, ar_min: $("#csArMin").value, ar_max: $("#csArMax").value,
+                    szoba_min: $("#csSzoba").value, nm_min: $("#csNm").value, megjegyzes: $("#csIgMegj").value } : (u.igeny || null),
                 mindenkepp
             };
             if ($("#csFelelos")) adat.felelos_id = $("#csFelelos").value;
-            if (!adat.nev.trim()) { $("#csNev").classList.add("is-invalid"); $("#csNev").focus(); return; }
-            $("#csMent").disabled = true;
-            Crm.api(uj ? "/ugyfelek" : `/ugyfelek/${u.id}`, { method: uj ? "POST" : "PUT", body: adat })
-                .then(v => {
-                    modal.hide();
-                    Crm.jelez(Crm.t("crmSaved"));
-                    if (utana) utana(v);
-                    else if (uj) Crm.ugyfelNyit(v.id);
-                    Crm.frissit();
-                })
-                .catch(err => {
-                    $("#csMent").disabled = false;
-                    if (err.message === "duplicate" && err.adat && err.adat.masik) {
-                        const d = $("#csDup");
-                        d.innerHTML = `${Crm.t("crmDupFound", { nev: Crm.esc(err.adat.masik.nev) })}
-                            <div class="mt-2 d-flex gap-2"><button type="button" class="btn btn-sm btn-outline-primary" id="csDupNyit">${Crm.t("crmDupOpen")}</button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary" id="csDupMeg">${Crm.t("crmDupCreate")}</button></div>`;
-                        d.hidden = false;
-                        $("#csDupNyit").onclick = () => { modal.hide(); Crm.ugyfelNyit(err.adat.masik.id); };
-                        $("#csDupMeg").onclick = () => { mindenkepp = true; d.hidden = true; kuld(); };
-                        return;
-                    }
-                    hibaEl.textContent = Crm.hiba(err);
-                    hibaEl.hidden = false;
-                });
+            if (uj) {
+                adat.allapot = "uj";
+                if (u.user_id) adat.user_id = u.user_id;
+                const elso = ($$('input[name="csElso"]').find(x => x.checked) || {}).value;
+                if (elso) {
+                    const d = new Date(Date.now() + Number(elso) * 86400000);
+                    if (elso === "0") d.setHours(Math.min(21, d.getHours() + 1), 0, 0, 0); else d.setHours(10, 0, 0, 0);
+                    adat.feladat = { cim: Crm.t("wkCallClient", { nev }), hatarido: `${Crm.ymd(d)}T${Crm.hhmm(d)}` };
+                }
+                if (ing && ing.ertek && !$('[data-resz="elado"]').hidden) Object.assign(adat, { ingatlan_id: ing.ertek.id, ingatlan_szerep: "tulajdonos" });
+                if (u.erdeklodik) Object.assign(adat, { ingatlan_id: u.erdeklodik, ingatlan_szerep: "erdeklodik" });
+            }
+            $("#wkMent").disabled = true;
+            Crm.api(uj ? "/ugyfelek" : `/ugyfelek/${u.id}`, { method: uj ? "POST" : "PUT", body: adat }).then(v => {
+                Crm.jegyez([v]);
+                a.modal.hide();
+                Crm.jelez(Crm.t("crmSaved"));
+                if (utana) utana(v); else Crm.frissit();
+            }).catch(err => {
+                $("#wkMent").disabled = false;
+                if (err.message === "duplicate" && err.adat && err.adat.masik) {
+                    const d = $("#csDup");
+                    d.innerHTML = `<i class="fa-solid fa-user-check" aria-hidden="true"></i> <span>${Crm.t("crmDupFound", { nev: esc(err.adat.masik.nev) })}</span> <button type="button" class="btn btn-sm btn-outline-primary" data-nyit>${Crm.t("crmDupOpen")}</button> <button type="button" class="btn btn-sm btn-link" data-meg>${Crm.t("crmDupCreate")}</button>`;
+                    d.hidden = false;
+                    d.scrollIntoView({ block: "center" });
+                    d.querySelector("[data-nyit]").onclick = () => { a.modal.hide(); Crm.ugyfelNyit(err.adat.masik.id); };
+                    d.querySelector("[data-meg]").onclick = () => { mindenkepp = true; d.hidden = true; kuld(); };
+                    return;
+                }
+                hibaEl.textContent = Crm.hiba(err);
+                hibaEl.hidden = false;
+            });
         };
-        $("#crmSzerkForm").onsubmit = kuld;
         const tor = $("#csTorol");
         if (tor) tor.onclick = () => {
-            if (!confirm(Crm.t("crmDeleteConfirm", { nev: u.nev }))) return;
-            Crm.api(`/ugyfelek/${u.id}`, { method: "DELETE" }).then(() => {
-                modal.hide();
-                const m = document.getElementById("crmUgyfel");
-                if (m) bootstrap.Modal.getOrCreateInstance(m).hide();
-                Crm.jelez(Crm.t("crmDeleted"));
-                Crm.frissit();
-            }).catch(e => alert(Crm.hiba(e)));
+            a.modal.hide();
+            Crm.kerdez(Crm.t("crmDeleteConfirm", { nev: u.nev }), { ok: Crm.t("crmDelete"), veszely: true }).then(ok => { if (ok) Crm.ugyfelTorol(u); });
         };
     }
 
-    // ---------- Adatlap ----------
-
-    // ===================== AZ ELADÓ ÜGYE (lépésről lépésre) =====================
-    // Megkeresés → Találkozó → Egyezés → Felmérés → Szerződés → Meghirdetve → Érdeklődők → Ajánlat → Adásvétel → Lezárva.
-    // Csak eladó / bérbeadó ügyfélnél látszik. A lépésre kattintva oda áll; alatta a megegyezés
-    // feltételei és az, hogy hol van meghirdetve az ingatlan (más oldalak is).
-    // Az eladó ügyének rövid összefoglalója (az ingatlan oldalán, a tulajdonos kártyáján):
-    // hol tart a folyamat, miben egyeztünk meg, hol van meghirdetve – kattintásra az eladó oldala
-    static eladoOsszegzes(u) {
-        const esc = Crm.esc;
-        const f = u.folyamat || {};
-        const lepes = f.lepes || "megkereses";
-        const hol = Math.max(0, Crm.FOLYAMAT.findIndex(x => x.k === lepes));
-        const ft = f.feltetelek || {};
-        const kov = Crm.FOLYAMAT[hol + 1];
-        const sorok = [
-            ft.ar ? [Crm.t("flPrice"), Crm.penz(ft.ar, ft.penznem || "EUR")] : null,
-            ft.jutalek ? [Crm.t("flCommission"), `${ft.jutalek}%`] : null,
-            ft.lejar ? [Crm.t("flUntil"), new Date(ft.lejar + "T00:00").toLocaleDateString(Utils.locale(), { year: "numeric", month: "short", day: "numeric" })] : null,
-            ft.kizarolagos ? [Crm.t("flExclusive"), Crm.t("flYes")] : null
-        ].filter(Boolean);
-        return `
-            <a href="#" data-ugyfel="${u.id}" class="flMini" title="${esc(Crm.t("flOpenCase"))}">
-                <div class="d-flex justify-content-between align-items-baseline gap-2">
-                    <b><i class="${Crm.FOLYAMAT[hol].ikon}" aria-hidden="true"></i> ${Crm.t("fl_" + lepes)}</b>
-                    <small>${hol + 1} / ${Crm.FOLYAMAT.length}</small>
-                </div>
-                <div class="flMiniSav" role="progressbar" aria-valuemin="0" aria-valuemax="${Crm.FOLYAMAT.length}" aria-valuenow="${hol + 1}"><span style="width:${Math.round((hol + 1) / Crm.FOLYAMAT.length * 100)}%"></span></div>
-                ${kov ? `<small class="d-block text-body-secondary">${Crm.t("flNext")}: ${Crm.t("fl_" + kov.k)}</small>` : ""}
-                ${sorok.length ? `<dl class="flMiniDl">${sorok.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : `<small class="d-block mt-1">${Crm.t("flNoTerms")}</small>`}
-                ${ft.vallalas ? `<small class="d-block mt-1"><b>${Crm.t("flIDo")}:</b> ${esc(ft.vallalas)}</small>` : ""}
-                ${ft.igeny ? `<small class="d-block mt-1"><b>${Crm.t("flTheyWant")}:</b> ${esc(ft.igeny)}</small>` : ""}
-                ${(f.portalok || []).length ? `<div class="flMiniPort">${f.portalok.map(x => `<span>${esc(x.nev)}</span>`).join("")}</div>` : ""}
-                <span class="flMiniGo">${Crm.t("flOpenCase")} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
-            </a>`;
+    static ugyfelTorol(u) {
+        return Crm.api(`/ugyfelek/${u.id}`, { method: "DELETE" }).then(() => {
+            Crm.jelez(Crm.t("crmDeleted"));
+            const m = document.getElementById("crmUgyfel");
+            if (m && m.classList.contains("show")) bootstrap.Modal.getOrCreateInstance(m).hide();
+            if (Crm.lapHash) location.hash = `#iroda/${Crm.ter}:${Crm.csakElado(u) ? "eladok" : "vevok"}`; else Crm.frissit();
+        }).catch(Crm.baj);
     }
 
-    // csak eladó / bérbeadó (nem keres ő maga): nála az eladás folyamata a lényeg, nem a vevői állapot
-    static csakElado(u) { return Crm.eladoE(u) && !(u.szerepek || []).some(x => x === "vevo" || x === "berlo"); }
-    static eladoE(u) { return (u.szerepek || []).some(x => x === "elado" || x === "berbeado"); }
-
-    static folyamatHtml(u) {
-        if (!Crm.eladoE(u)) return "";
-        const esc = Crm.esc;
-        const f = u.folyamat || {};
-        const lepes = f.lepes || "megkereses";
-        const hol = Crm.FOLYAMAT.findIndex(x => x.k === lepes);
-        const d = f.datumok || {};
-        const ft = f.feltetelek || {};
-        const portalok = f.portalok || [];
-        const kov = Crm.FOLYAMAT[hol + 1];
-        const datum = v => v ? new Date(v + "T00:00").toLocaleDateString(Utils.locale(), { month: "short", day: "numeric" }) : "";
-        return `
-            <div class="crmCard flCard mb-4" id="flCard">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                    <h6 class="mb-0"><i class="fa-solid fa-route" aria-hidden="true"></i> ${Crm.t("flTitle")}</h6>
-                    ${kov ? `<button type="button" class="btn btn-sm btn-primary" data-fl-lep="${kov.k}"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i> ${Crm.t("flNext")}: ${Crm.t("fl_" + kov.k)}</button>` : `<span class="badge text-bg-success">${Crm.t("flDone")}</span>`}
-                </div>
-                <ol class="flLepesek">
-                    ${Crm.FOLYAMAT.map((x, n) => `
-                        <li class="flLepes ${n < hol ? "kesz" : n === hol ? "most" : ""}">
-                            <button type="button" data-fl-lep="${x.k}" title="${esc(Crm.t("flSetHere"))}" ${n === hol ? 'aria-current="step"' : ""}>
-                                <span class="flPont"><i class="${n < hol ? "fa-solid fa-check" : x.ikon}" aria-hidden="true"></i></span>
-                                <b>${Crm.t("fl_" + x.k)}</b>
-                                <small>${esc(datum(d[x.k]))}</small>
-                            </button>
-                        </li>`).join("")}
-                </ol>
-                <p class="small text-body-secondary mb-3">${Crm.t("flHelp_" + lepes)}</p>
-
-                <div class="row g-3">
-                    <div class="col-lg-7">
-                        <div class="flResz">
-                            <b class="d-block mb-2"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> ${Crm.t("flTerms")}</b>
-                            <div class="row g-2">
-                                <div class="col-6 col-md-4"><label class="form-label small mb-1" for="flAr">${Crm.t("flPrice")}</label>
-                                    <div class="input-group input-group-sm"><input class="form-control" id="flAr" inputmode="decimal" value="${esc(ft.ar || "")}">
-                                        <select class="form-select flex-grow-0 w-auto" id="flPenz" aria-label="${esc(Crm.t("flCurrency"))}"><option ${ft.penznem !== "RON" ? "selected" : ""}>EUR</option><option ${ft.penznem === "RON" ? "selected" : ""}>RON</option></select></div></div>
-                                <div class="col-6 col-md-3"><label class="form-label small mb-1" for="flJut">${Crm.t("flCommission")}</label>
-                                    <div class="input-group input-group-sm"><input class="form-control" id="flJut" inputmode="decimal" value="${esc(ft.jutalek || "")}"><span class="input-group-text">%</span></div></div>
-                                <div class="col-6 col-md-5"><label class="form-label small mb-1" for="flLejar">${Crm.t("flUntil")}</label>
-                                    <input type="date" class="form-control form-control-sm" id="flLejar" value="${esc(ft.lejar || "")}"></div>
-                                <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="flKiz" ${ft.kizarolagos ? "checked" : ""}><label class="form-check-label small" for="flKiz">${Crm.t("flExclusive")}</label></div></div>
-                                <div class="col-md-6"><label class="form-label small mb-1" for="flVall">${Crm.t("flIDo")}</label>
-                                    <textarea class="form-control form-control-sm" id="flVall" rows="3" maxlength="2000" placeholder="${esc(Crm.t("flIDoPh"))}">${esc(ft.vallalas || "")}</textarea></div>
-                                <div class="col-md-6"><label class="form-label small mb-1" for="flIgeny">${Crm.t("flTheyWant")}</label>
-                                    <textarea class="form-control form-control-sm" id="flIgeny" rows="3" maxlength="2000" placeholder="${esc(Crm.t("flTheyWantPh"))}">${esc(ft.igeny || "")}</textarea></div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-lg-5">
-                        <div class="flResz h-100">
-                            <b class="d-block mb-1"><i class="fa-solid fa-bullhorn" aria-hidden="true"></i> ${Crm.t("flWhere")}</b>
-                            <p class="small text-body-secondary mb-2">${Crm.t("flWhereHelp")}</p>
-                            <div class="flPortalok">
-                                ${[...new Set([...Crm.PORTALOK, ...portalok.map(p => p.nev)])].map((nev, n) => {
-                                    const p = portalok.find(x => x.nev === nev);
-                                    return `
-                                    <div class="flPortal ${p ? "be" : ""}">
-                                        <div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="flP${n}" data-fl-portal="${esc(nev)}" ${p ? "checked" : ""}><label class="form-check-label" for="flP${n}">${esc(nev)}</label></div>
-                                        <input class="form-control form-control-sm" type="url" data-fl-link="${esc(nev)}" value="${esc((p && p.link) || "")}" placeholder="https://… (${esc(Crm.t("flLinkOpt"))})" aria-label="${esc(nev)} link">
-                                        ${p && p.link ? `<a href="${esc(p.link)}" target="_blank" rel="noopener nofollow" class="btn btn-sm btn-link p-1" aria-label="${esc(Crm.t("flOpen"))}"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>` : ""}
-                                    </div>`;
-                                }).join("")}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="d-flex justify-content-end align-items-center gap-2 mt-3">
-                    <span class="small text-success" id="flMentve" hidden><i class="fa-solid fa-check" aria-hidden="true"></i> ${Crm.t("flSaved")}</span>
-                    <button type="button" class="btn btn-sm btn-outline-primary" id="flMent">${Crm.t("crmSave")}</button>
-                </div>
-            </div>`;
-    }
-
-    static folyamatKot(tartalom, u, ujra) {
-        const k = tartalom.querySelector("#flCard");
-        if (!k) return;
-        const $ = q => k.querySelector(q);
-        const adat = () => ({
-            feltetelek: { ar: $("#flAr").value, penznem: $("#flPenz").value, jutalek: $("#flJut").value, lejar: $("#flLejar").value, kizarolagos: $("#flKiz").checked,
-                vallalas: $("#flVall").value, igeny: $("#flIgeny").value },
-            portalok: [...k.querySelectorAll("[data-fl-portal]")].filter(c => c.checked).map(c => ({ nev: c.dataset.flPortal, link: (k.querySelector(`[data-fl-link="${CSS.escape(c.dataset.flPortal)}"]`) || {}).value || "" }))
-        });
-        const ment = extra => Crm.api(`/ugyfelek/${u.id}/folyamat`, { method: "PUT", body: { ...adat(), ...(extra || {}) } });
-        // lépés: a beírt (még nem mentett) adatok is mennek vele
-        k.querySelectorAll("[data-fl-lep]").forEach(b => b.onclick = () => {
-            if (b.closest(".flLepes.most")) return;
-            ment({ lepes: b.dataset.flLep }).then(ujra).catch(e => alert(Crm.hiba(e)));
-        });
-        // a link beírása bepipálja a portált
-        k.querySelectorAll("[data-fl-link]").forEach(i => i.oninput = () => { if (i.value.trim()) { const c = k.querySelector(`[data-fl-portal="${CSS.escape(i.dataset.flLink)}"]`); if (c) c.checked = true; } });
-        $("#flMent").onclick = () => {
-            $("#flMent").disabled = true;
-            ment().then(() => { $("#flMent").disabled = false; $("#flMentve").hidden = false; setTimeout(() => { const m = k.querySelector("#flMentve"); if (m) m.hidden = true; }, 2500); })
-                .catch(e => { $("#flMent").disabled = false; alert(Crm.hiba(e)); });
-        };
-    }
-
-    // ===================== SAJÁT OLDAL (a munkaterületen) =====================
-    // Az ügyfél és az ingatlan a munkaterületen nem felugró ablak, hanem teljes szélességű oldal
-    // (#iroda/<id>:ugyfel-<n>, #iroda/<id>:ingatlan-<n>) – a böngésző Vissza gombja is működik.
-    // Crm.lapHash-t az AgencyPage állítja be; az admin CRM-ben (nincs lapHash) marad az ablak.
-    static lapHash = null;
-    static LAP_MODAL = { show() { }, hide() { } };
-
-    static lap(el, o) {
-        Crm.ter = Number(o.ter || 0);
-        Crm.beagyazott = true;
-        el.innerHTML = `<div class="text-center py-5"><span class="spinner-border text-primary" role="status"></span></div>`;
-        Crm.api("/tagok").then(v => {
-            Crm.tagok = v.tagok || [];
-            Crm.en = v.en;
-            Crm.vezeto = !!v.vezeto;
-            el.innerHTML = `<div class="crmLap crmLap-${o.mit}"><div class="crmLapTartalom"></div></div>`;
-            const t = el.querySelector(".crmLapTartalom");
-            if (o.mit === "ugyfel") Crm.adatlap(o.id, t, Crm.LAP_MODAL);
-            else Crm.ingatlanNyit(o.id, t);
-        }).catch(e => { el.innerHTML = `<div class="emptyState"><i class="fa-solid fa-lock"></i><p>${Crm.hiba(e)}</p></div>`; });
-    }
-
-    static ugyfelNyit(id) {
-        Crm.adatlapFul = "attekintes";
-        if (Crm.lapHash) { const h = Crm.lapHash("ugyfel", id); if (location.hash === h) window.dispatchEvent(new HashChangeEvent("hashchange")); else location.hash = h; return; }
-        const { tartalom, modal } = Svc.modal("crmUgyfel", "modal-xl");
-        tartalom.innerHTML = `<div class="modal-body text-center py-5"><span class="spinner-border text-primary" role="status"></span></div>`;
-        modal.show();
-        Crm.adatlap(id, tartalom, modal);
-    }
-
-    static adatlap(id, tartalom, modal) {
-        Crm.api(`/ugyfelek/${id}`).then(u => {
-            const esc = Crm.esc;
-            const i = u.igeny || {};
-            const igenySzoveg = [
-                i.ugylet ? Types.ugyletLabel(i.ugylet) : "", i.tipus ? Types.label(i.tipus) : "", i.varos && CityManager.displayName(i.varos), i.kerulet,
-                i.ar_min || i.ar_max ? `${i.ar_min ? Utils.eur(i.ar_min) : ""}–${i.ar_max ? Utils.eur(i.ar_max) : ""}` : "",
-                i.szoba_min ? `${i.szoba_min}+ ${Crm.t("crmRooms")}` : "", i.nm_min ? `${i.nm_min}+ m²` : ""
-            ].filter(Boolean).join(" · ");
-            const nyitottF = u.feladatok.filter(f => !f.kesz);
-            const keszF = u.feladatok.filter(f => f.kesz);
-
-            const most = new Date();
-            const tervezett = u.megtekintesek.filter(m => m.statusz === "tervezett" && Crm.helyi(m.kezdet) >= new Date(most.getTime() - 3 * 3600000)).sort((x, y) => String(x.kezdet).localeCompare(String(y.kezdet)));
-            const multbeli = u.megtekintesek.filter(m => !tervezett.includes(m));
-            const kovF = [...nyitottF].sort((x, y) => String(x.hatarido || "9").localeCompare(String(y.hatarido || "9")))[0];
-            const kovM = tervezett[0];
-            const nyitott = Crm.NYITOTT.includes(u.allapot);
-            const lepesSzam = Crm.NYITOTT.concat(["nyert"]);
-            const lepesIdx = lepesSzam.indexOf(u.allapot);
-            const tel = u.telefon ? String(u.telefon).replace(/[^0-9+]/g, "") : "";
-            const wa = u.telefon ? String(u.telefon).replace(/[^0-9]/g, "").replace(/^0/, "40") : "";
-            const fulek = [
-                ["attekintes", "fa-solid fa-user", Crm.t("crmTabOverview"), ""],
-                ["ingatlanok", "fa-solid fa-house", Crm.t("crmProps"), u.ingatlanok.length],
-                ["megtekintesek", "fa-regular fa-calendar", Crm.t("crmViewings"), u.megtekintesek.length],
-                ["feladatok", "fa-solid fa-list-check", Crm.t("crmTasks"), nyitottF.length],
-                ...(Crm.ter ? [["iratok", "fa-solid fa-folder-open", Crm.t("dcTitle"), (u.iratok || []).length]] : []),
-                ["elozmenyek", "fa-solid fa-timeline", Crm.t("crmTimeline"), ""]
-            ];
-            if (!fulek.some(x => x[0] === Crm.adatlapFul)) Crm.adatlapFul = "attekintes";
-            const ful = Crm.adatlapFul;
-
-            const tevLista = lista => `
-                <ol class="crmTimeline">
-                    ${lista.map(t => `
-                        <li class="crmTl crmTl-${esc(t.tipus)}">
-                            <span class="crmTlIcon" aria-hidden="true"><i class="${(Crm.TEV.find(x => x.k === t.tipus) || { ikon: "fa-solid fa-circle-info" }).ikon}"></i></span>
-                            <div class="flex-fill min-w-0">
-                                <div class="small"><b>${Crm.tevCim(t)}</b> <span class="text-body-secondary">· ${Crm.idopont(t.created_at)}${t.user_nev ? ` · ${esc(t.user_nev)}` : ""}</span>
-                                    ${t.tipus !== "rendszer" && (Crm.vezeto || t.user_id === Crm.en) && t.user_id ? `<button type="button" class="btn btn-link btn-sm p-0 ms-1 text-body-secondary" data-tevtorol="${t.id}" aria-label="${esc(Crm.t("crmDelete"))}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>` : ""}</div>
-                                ${t.tipus !== "rendszer" && t.szoveg ? `<div class="crmTlText">${Crm.tevSzoveg(t)}</div>` : ""}
-                                ${t.ingatlan_id ? `<a class="small" href="#listing/${t.ingatlan_id}"><i class="fa-solid fa-house" aria-hidden="true"></i> ${esc(t.ingatlan_cim || "#" + t.ingatlan_id)}</a>` : ""}
-                            </div>
-                        </li>`).join("")}
-                </ol>`;
-
-            tartalom.innerHTML = `
-                <div class="modal-header crmHead crmDetailHead">
-                    <div class="d-flex align-items-center gap-3 min-w-0 flex-fill">
-                        <span class="crmAvatar lg" aria-hidden="true">${esc((u.nev || "?").trim().split(/\s+/).map(x => x[0]).slice(0, 2).join("").toUpperCase())}</span>
-                        <div class="min-w-0">
-                            <h5 class="modal-title text-truncate">${esc(u.nev)}</h5>
-                            <div class="d-flex flex-wrap gap-1 align-items-center mt-1">
-                                ${Crm.szerepek(u.szerepek)} ${(u.cimkek || []).map(c => `<span class="crmTag">#${esc(c)}</span>`).join(" ")}
-                                <span class="small text-body-secondary ms-1"><i class="fa-regular fa-user" aria-hidden="true"></i> ${Crm.vezeto && Crm.tagok.length > 1
-                                    ? `<select class="form-select form-select-sm d-inline-block w-auto py-0" id="cuFelelos" aria-label="${esc(Crm.t("crmOwner"))}">${Crm.tagOpciok(u.felelos_id)}</select>`
-                                    : esc(u.felelos_nev || Crm.t("crmNoOwner"))}</span>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="crmQuickActs">
-                        ${tel ? `<a class="btn btn-sm btn-outline-primary" href="tel:${esc(tel)}" title="${esc(u.telefon)}"><i class="fa-solid fa-phone" aria-hidden="true"></i><span>${Crm.t("crmCall")}</span></a>` : ""}
-                        ${wa ? `<a class="btn btn-sm btn-outline-success" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span>WhatsApp</span></a>` : ""}
-                        ${u.email ? `<a class="btn btn-sm btn-outline-secondary" href="mailto:${esc(u.email)}"><i class="fa-regular fa-envelope" aria-hidden="true"></i><span>E-mail</span></a>` : ""}
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="cuSzerk"><i class="fa-solid fa-pen" aria-hidden="true"></i><span>${Crm.t("crmEdit")}</span></button>
-                    </div>
-                    <button type="button" class="btn-close ms-2" data-bs-dismiss="modal" aria-label="${esc(Crm.t("crmClose"))}"></button>
-                </div>
-
-                <div class="crmStageBar ${Crm.csakElado(u) ? "d-none" : ""}">
-                    <ol class="crmStages" aria-label="${esc(Crm.t("crmStatus"))}">
-                        ${lepesSzam.map((a, n) => `
-                            <li><button type="button" class="crmStage ${a === u.allapot ? "current" : lepesIdx > -1 && n < lepesIdx ? "done" : ""}" data-allapot="${a}" ${a === u.allapot ? 'aria-current="step"' : ""}>
-                                <span class="crmStageDot">${lepesIdx > -1 && n < lepesIdx ? '<i class="fa-solid fa-check" aria-hidden="true"></i>' : n + 1}</span><span>${Crm.t("crmSt_" + a)}</span>
-                            </button></li>`).join("")}
-                    </ol>
-                    <div class="crmStageSide">
-                        ${["elvesztett", "inaktiv"].map(a => `<button type="button" class="btn btn-sm ${u.allapot === a ? "btn-secondary" : "btn-outline-secondary"}" data-allapot="${a}">${Crm.t("crmSt_" + a)}</button>`).join("")}
-                    </div>
-                    <p class="crmStageHint small mb-0"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${Crm.t("crmStHint_" + u.allapot)}</p>
-                </div>
-
-                <div class="crmNextBox ${kovM || kovF ? "" : nyitott ? "warn" : "quiet"}">
-                    <div class="flex-fill min-w-0">
-                        <span class="crmColLabel">${Crm.t("crmNextStep")}</span>
-                        ${kovM ? `<div class="fw-semibold"><i class="${Crm.tipusIkon(kovM.tipus)}" aria-hidden="true"></i> ${Crm.t("evT_" + (kovM.tipus || "megtekintes"))}: ${Crm.hatarido(kovM.kezdet)} ${kovM.ingatlan_cim || kovM.hely ? `<span class="fw-normal text-body-secondary">· ${esc(kovM.ingatlan_cim || kovM.hely)}</span>` : ""}</div>` : ""}
-                        ${kovF ? `<div class="${kovM ? "small" : "fw-semibold"} ${Crm.kesik(kovF.hatarido) ? "text-danger" : ""}"><i class="fa-solid fa-list-check" aria-hidden="true"></i> ${esc(kovF.cim)} <span class="fw-normal">· ${kovF.hatarido ? Crm.hatarido(kovF.hatarido) : ""}</span></div>` : ""}
-                        ${!kovM && !kovF ? `<div class="fw-semibold">${Crm.t(nyitott ? "crmNoNextStepLong" : "crmClosedNoStep")}</div>` : ""}
-                    </div>
-                    <div class="d-flex flex-wrap gap-2">
-                        <button type="button" class="btn btn-sm btn-primary" id="cuMegtUj"><i class="fa-regular fa-calendar-plus" aria-hidden="true"></i> ${Crm.t("evNewBtn")}</button>
-                        <button type="button" class="btn btn-sm btn-outline-primary" id="cuFelUj"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${Crm.t("crmNewTask")}</button>
-                    </div>
-                </div>
-
-                <div class="crmDetailTabs" role="tablist">
-                    ${fulek.map(([k, i, c, n]) => `
-                        <button type="button" role="tab" class="crmDetailTab ${k === ful ? "active" : ""}" data-dful="${k}" aria-selected="${k === ful}">
-                            <i class="${i}" aria-hidden="true"></i> ${c}${n !== "" && n ? ` <span class="badge rounded-pill text-bg-light">${n}</span>` : ""}
-                        </button>`).join("")}
-                </div>
-
-                <div class="modal-body crmDetailBody">
-                    <section data-dpanel="attekintes" ${ful === "attekintes" ? "" : "hidden"}>
-                        ${Crm.folyamatHtml(u)}
-                        <div class="row g-4">
-                            <div class="col-lg-5">
-                                <div class="crmCard">
-                                    <h6><i class="fa-solid fa-id-card" aria-hidden="true"></i> ${Crm.t("crmData")}</h6>
-                                    <dl class="crmDl">
-                                        ${u.telefon ? `<dt>${Crm.t("crmPhone")}</dt><dd><a href="tel:${esc(tel)}">${esc(u.telefon)}</a>${u.telefon2 ? `<br><a href="tel:${esc(u.telefon2)}">${esc(u.telefon2)}</a>` : ""}</dd>` : ""}
-                                        ${u.email ? `<dt>E-mail</dt><dd class="text-truncate"><a href="mailto:${esc(u.email)}">${esc(u.email)}</a></dd>` : ""}
-                                        ${u.cim ? `<dt>${Crm.t("crmAddress")}</dt><dd>${esc(u.cim)}</dd>` : ""}
-                                        ${u.kapcsolat_mod ? `<dt>${Crm.t("crmPrefContact")}</dt><dd>${Crm.t("crmMod_" + u.kapcsolat_mod)}</dd>` : ""}
-                                        ${u.forras ? `<dt>${Crm.t("crmSource")}</dt><dd>${Crm.t("crmSrc_" + u.forras)}</dd>` : ""}
-                                        <dt>${Crm.t("crmCreated")}</dt><dd>${Crm.nap(u.created_at)}</dd>
-                                        <dt>${Crm.t("crmLastContact")}</dt><dd>${u.utolso_kapcsolat ? Utils.ago(u.utolso_kapcsolat) : Crm.t("crmNever")}</dd>
-                                        <dt>GDPR</dt><dd class="${u.hozzajarulas ? "text-success" : "text-warning"}">${u.hozzajarulas ? Crm.t("crmConsentYes", { d: Crm.nap(u.hozzajarulas) }) : Crm.t("crmConsentNo")}</dd>
-                                    </dl>
-                                    ${u.jegyzet ? `<p class="small mt-2 mb-0 crmNote">${esc(u.jegyzet)}</p>` : ""}
-                                </div>
-                                ${Crm.eladoE(u) ? `
-                                <div class="crmCard">
-                                    <h6><i class="fa-solid fa-house" aria-hidden="true"></i> ${Crm.t("lapProp")}</h6>
-                                    ${(u.ingatlanok || []).filter(x => x.szerep === "tulajdonos").map(x => `
-                                        <a class="lapIng" href="${Crm.lapHash ? Crm.lapHash("ingatlan", x.id) : "#listing/" + x.id}">
-                                            <span class="min-w-0"><b class="d-block text-truncate">${esc(x.cim || Types.label(x.tipus))}</b>
-                                            <small class="text-body-secondary">IP-${x.id}${x.ar ? " · " + esc(Utils.eur(x.ar)) : ""}</small></span>
-                                            <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
-                                        </a>`).join("") || `<p class="small text-body-secondary mb-0">${Crm.t("lapPropNone")}</p>`}
-                                </div>` : ""}
-                                <div class="crmCard ${Crm.csakElado(u) ? "d-none" : ""}">
-                                    <h6><i class="fa-solid fa-magnifying-glass-location" aria-hidden="true"></i> ${Crm.t("crmWish")}</h6>
-                                    ${igenySzoveg ? `<p class="small mb-2">${esc(igenySzoveg)}</p>` : `<p class="small text-body-secondary mb-2">${Crm.t("crmWishNone")}</p>`}
-                                    ${i.megjegyzes ? `<p class="small text-body-secondary">${esc(i.megjegyzes)}</p>` : ""}
-                                    ${u.illeszkedo.length ? `
-                                        <div class="small fw-semibold mb-1">${Crm.t("crmMatches", { n: u.illeszkedo.length })}</div>
-                                        ${u.illeszkedo.map(x => Crm.ingatlanSor(x, `<button type="button" class="btn btn-sm btn-outline-primary text-nowrap" data-ajanl="${x.id}" title="${esc(Crm.t("crmOfferHint"))}">${Crm.t("crmOffer")}</button>`)).join("")}` : igenySzoveg ? `<p class="small text-body-secondary mb-0">${Crm.t("crmMatchesNone")}</p>` : ""}
-                                </div>
-                            </div>
-                            <div class="col-lg-7">
-                                <div class="crmCard crmLog">
-                                    <h6><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> ${Crm.t("crmLogTitle")}</h6>
-                                    <div class="crmLogTypes" role="group" aria-label="${esc(Crm.t("crmLogType"))}">
-                                        ${Crm.TEV.map((x, n) => `
-                                            <input type="radio" class="btn-check" name="cuTip" id="cuTip_${x.k}" value="${x.k}" ${n === 0 ? "checked" : ""}>
-                                            <label class="btn btn-sm btn-outline-secondary" for="cuTip_${x.k}"><i class="${x.ikon}" aria-hidden="true"></i> ${Crm.t("crmTev_" + x.k)}</label>`).join("")}
-                                    </div>
-                                    <textarea class="form-control mt-2" id="cuSzoveg" rows="2" maxlength="4000" placeholder="${esc(Crm.t("crmLogPh"))}" aria-label="${esc(Crm.t("crmLogPh"))}"></textarea>
-                                    <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
-                                        <div class="form-check form-check-inline small m-0">
-                                            <input class="form-check-input" type="checkbox" id="cuKov">
-                                            <label class="form-check-label" for="cuKov">${Crm.t("crmFollowUp")}</label>
-                                        </div>
-                                        <input type="datetime-local" class="form-control form-control-sm w-auto" id="cuKovIdo" hidden aria-label="${esc(Crm.t("crmDue"))}">
-                                        <button type="button" class="btn btn-primary btn-sm ms-auto" id="cuNaploz"><i class="fa-solid fa-check" aria-hidden="true"></i> ${Crm.t("crmLogSave")}</button>
-                                    </div>
-                                </div>
-                                <div class="crmCard">
-                                    <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <h6 class="mb-0"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> ${Crm.t("crmRecentHere")}</h6>
-                                        ${u.tevekenysegek.length > 5 ? `<button type="button" class="btn btn-link btn-sm p-0" data-dful="elozmenyek">${Crm.t("crmAll")}</button>` : ""}
-                                    </div>
-                                    ${u.tevekenysegek.length ? tevLista(u.tevekenysegek.slice(0, 5)) : `<p class="small text-body-secondary mb-0">${Crm.t("crmRecentNone")}</p>`}
-                                </div>
-                            </div>
-                        </div>
-                    </section>
-
-                    <section data-dpanel="ingatlanok" ${ful === "ingatlanok" ? "" : "hidden"}>
-                        <div class="crmCard">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <h6 class="mb-0"><i class="fa-solid fa-house" aria-hidden="true"></i> ${Crm.t("crmProps")}</h6>
-                                <button type="button" class="btn btn-sm btn-outline-primary" id="cuIngUj"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${Crm.t("crmLinkProp")}</button>
-                            </div>
-                            <div id="cuIngKereso" hidden class="mb-2">
-                                <input type="search" class="form-control form-control-sm" id="cuIngQ" placeholder="${esc(Crm.t("crmPropSearch"))}" aria-label="${esc(Crm.t("crmPropSearch"))}">
-                                <div id="cuIngTalal" class="crmPropResults"></div>
-                            </div>
-                            ${u.ingatlanok.length ? u.ingatlanok.map(x => Crm.ingatlanSor(x, `
-                                <div class="d-flex flex-column align-items-end gap-1">
-                                    <select class="form-select form-select-sm py-0 crmKapcsSel" data-kapcs="${x.id}" data-szerep="${esc(x.szerep)}" aria-label="${esc(Crm.t("crmStatus"))}">
-                                        ${["uj", "kuldve", "megtekintes", "ajanlat", "elvetve"].map(k => `<option value="${k}" ${x.kapcs_allapot === k ? "selected" : ""}>${Crm.t((x.szerep === "tulajdonos" ? "crmOwnSt_" : "crmLinkSt_") + k)}</option>`).join("")}
-                                    </select>
-                                    <span class="small text-body-secondary">${Crm.t("crmLinkRole_" + x.szerep)} · ${x.szerep !== "tulajdonos" ? `<button type="button" class="btn btn-link btn-sm p-0" data-ujmegtI="${x.id}">${Crm.t("crmViewingShort")}</button> · ` : ""}${x.szerep !== "tulajdonos" && u.user_id && Crm.ter ? `<button type="button" class="btn btn-link btn-sm p-0" data-ajmeghiv="${x.id}" title="${esc(Crm.t("mkInviteOfferHint"))}">${Crm.t("mkInviteOffer")}</button> · ` : ""}<button type="button" class="btn btn-link btn-sm p-0 text-danger" data-levesz="${x.id}">${Crm.t("crmUnlink")}</button></span>
-                                </div>`)).join("") : `<p class="small text-body-secondary mb-0">${Crm.t("crmPropsNone")}</p>`}
-                        </div>
-                        ${u.ajanlatok && u.ajanlatok.length ? `
-                        <div class="crmCard">
-                            <h6><i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i> ${Crm.t("ofOffers")}</h6>
-                            ${u.ajanlatok.map(o => `
-                                <div class="d-flex justify-content-between gap-2 small border-top pt-1 mt-1">
-                                    <span class="text-truncate">${esc(o.ingatlan_cim || o.kulso_link || "")}</span>
-                                    <span class="text-nowrap"><b>${esc(Crm.penz(o.osszeg, o.penznem))}</b> ${Crm.ajanlatBadge(o.statusz)}</span>
-                                </div>`).join("")}
-                        </div>` : ""}
-                    </section>
-
-                    <section data-dpanel="megtekintesek" ${ful === "megtekintesek" ? "" : "hidden"}>
-                        <div class="crmCard">
-                            <h6><i class="fa-regular fa-calendar-check" aria-hidden="true"></i> ${Crm.t("crmViewPlanned")} <span class="badge rounded-pill text-bg-light">${tervezett.length}</span></h6>
-                            ${tervezett.length ? `<div class="list-group list-group-flush">${tervezett.map(m => Crm.megtSor(m, "ugyfel")).join("")}</div>` : `<p class="small text-body-secondary mb-0">${Crm.t("crmNoViewings")}</p>`}
-                        </div>
-                        <div class="crmCard">
-                            <h6><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> ${Crm.t("crmViewPast")} <span class="badge rounded-pill text-bg-light">${multbeli.length}</span></h6>
-                            ${multbeli.length ? `<div class="list-group list-group-flush">${multbeli.map(m => Crm.megtSor(m, "ugyfel")).join("")}</div>` : `<p class="small text-body-secondary mb-0">–</p>`}
-                        </div>
-                    </section>
-
-                    <section data-dpanel="feladatok" ${ful === "feladatok" ? "" : "hidden"}>
-                        <div class="crmCard">
-                            <h6><i class="fa-solid fa-list-check" aria-hidden="true"></i> ${Crm.t("crmTasks")}</h6>
-                            ${nyitottF.length ? `<div class="list-group list-group-flush">${nyitottF.map(f => Crm.feladatSor(f, true)).join("")}</div>` : `<p class="small text-body-secondary mb-0">${Crm.t("crmNoOpenTasks")}</p>`}
-                            ${keszF.length ? `<details class="mt-2"><summary class="small text-body-secondary">${Crm.t("crmDoneTasks", { n: keszF.length })}</summary><div class="list-group list-group-flush">${keszF.map(f => Crm.feladatSor(f, true)).join("")}</div></details>` : ""}
-                        </div>
-                    </section>
-
-                    ${Crm.ter ? `<section data-dpanel="iratok" ${ful === "iratok" ? "" : "hidden"}>${CrmDocs.kartya(u)}</section>` : ""}
-
-                    <section data-dpanel="elozmenyek" ${ful === "elozmenyek" ? "" : "hidden"}>
-                        <div class="crmCard">
-                            ${u.tevekenysegek.length ? tevLista(u.tevekenysegek) : `<p class="small text-body-secondary mb-0">${Crm.t("crmRecentNone")}</p>`}
-                        </div>
-                    </section>
-                </div>`;
-
-            // Belső fülek (újrarajzolás nélkül)
-            // az eladó ügye: lépések, megegyezés, hol van meghirdetve
-            Crm.folyamatKot(tartalom, u, () => Crm.adatlap(id, tartalom, modal));
-            tartalom.querySelectorAll("[data-dful]").forEach(b => b.onclick = () => {
-                Crm.adatlapFul = b.dataset.dful;
-                tartalom.querySelectorAll("[data-dpanel]").forEach(p => { p.hidden = p.dataset.dpanel !== Crm.adatlapFul; });
-                tartalom.querySelectorAll(".crmDetailTab").forEach(t => { const on = t.dataset.dful === Crm.adatlapFul; t.classList.toggle("active", on); t.setAttribute("aria-selected", on); });
-            });
-
-            const $ = s => tartalom.querySelector(s);
-            const ujra = () => { Crm.adatlap(u.id, tartalom, modal); Crm.frissit(); };
-
-            $("#cuSzerk").onclick = () => Crm.ugyfelSzerk(u, () => ujra());
-            tartalom.querySelectorAll("[data-allapot]").forEach(b => b.onclick = () => {
-                if (b.dataset.allapot === u.allapot) return;
-                Crm.api(`/ugyfelek/${u.id}`, { method: "PATCH", body: { allapot: b.dataset.allapot } }).then(() => { Crm.jelez(Crm.t("crmStatusSaved", { st: Crm.t("crmSt_" + b.dataset.allapot) })); ujra(); }).catch(err => alert(Crm.hiba(err)));
-            });
-            const fel = $("#cuFelelos");
-            if (fel) fel.onchange = e => Crm.api(`/ugyfelek/${u.id}`, { method: "PATCH", body: { felelos_id: e.target.value } }).then(() => { Crm.jelez(Crm.t("crmReassigned")); ujra(); }).catch(err => alert(Crm.hiba(err)));
-
-            // Gyors bejegyzés (+ opcionális követő feladat)
-            $("#cuKov").onchange = e => {
-                const x = $("#cuKovIdo");
-                x.hidden = !e.target.checked;
-                if (e.target.checked && !x.value) {
-                    const d = new Date(Date.now() + 2 * 86400000); d.setHours(10, 0, 0, 0);
-                    x.value = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-                }
-            };
-            $("#cuNaploz").onclick = () => {
-                const szoveg = $("#cuSzoveg").value.trim();
-                const tipus = (tartalom.querySelector("input[name=cuTip]:checked") || {}).value || "jegyzet";
-                if (!szoveg) { $("#cuSzoveg").classList.add("is-invalid"); $("#cuSzoveg").focus(); return; }
-                $("#cuNaploz").disabled = true;
-                const lepesek = [Crm.api(`/ugyfelek/${u.id}/tevekenyseg`, { method: "POST", body: { tipus, szoveg } })];
-                if ($("#cuKov").checked && $("#cuKovIdo").value) {
-                    lepesek.push(Crm.api("/feladatok", { method: "POST", body: { cim: Crm.t("crmFollowUpTitle", { nev: u.nev }), hatarido: $("#cuKovIdo").value, ugyfel_id: u.id, felelos_id: u.felelos_id || Crm.en } }));
-                }
-                Promise.all(lepesek).then(() => { Crm.jelez(Crm.t("crmLogged")); ujra(); })
-                    .catch(err => { $("#cuNaploz").disabled = false; alert(Crm.hiba(err)); });
-            };
-
-            $("#cuFelUj").onclick = () => Crm.feladatSzerk({ ugyfel_id: u.id, ugyfel_nev: u.nev, felelos_id: u.felelos_id || Crm.en }, ujra);
-            if (Crm.ter) CrmDocs.kot(tartalom, u, ujra);
-            $("#cuMegtUj").onclick = () => Crm.megtSzerk({ ugyfel_id: u.id, ugyfel_nev: u.nev, felelos_id: u.felelos_id || Crm.en }, ujra);
-            tartalom.querySelectorAll("[data-ujmegtI]").forEach(b => b.onclick = () => {
-                const ing = u.ingatlanok.find(x => String(x.id) === b.dataset.ujmegti);
-                Crm.megtSzerk({ ugyfel_id: u.id, ugyfel_nev: u.nev, ingatlan_id: ing.id, ingatlan_cim: ing.cim, felelos_id: u.felelos_id || Crm.en }, ujra);
-            });
-            tartalom.querySelectorAll("[data-ajmeghiv]").forEach(b => b.onclick = () => {
-                if (!confirm(Crm.t("mkInviteOfferConfirm"))) return;
-                Crm.api(`/ugyfelek/${u.id}/ajanlat-engedely`, { method: "POST", body: { ingatlan_id: Number(b.dataset.ajmeghiv) } })
-                    .then(() => { Crm.jelez(Crm.t("mkInviteOfferSent")); ujra(); }).catch(e => alert(Crm.hiba(e)));
-            });
-            tartalom.querySelectorAll("[data-megt]").forEach(b => b.onclick = e => { e.preventDefault(); Crm.megtNyit(b.dataset.megt, false, ujra); });
-            tartalom.querySelectorAll("[data-eredmeny]").forEach(b => b.onclick = e => { e.preventDefault(); Crm.megtNyit(b.dataset.eredmeny, true, ujra); });
-
-            // Ingatlanok
-            $("#cuIngUj").onclick = () => {
-                const k = $("#cuIngKereso");
-                k.hidden = !k.hidden;
-                if (!k.hidden) { $("#cuIngQ").focus(); keres(""); }
-            };
-            let tt = null;
-            const keres = q => Crm.api("/ingatlan-kereso?q=" + encodeURIComponent(q)).then(L => {
-                $("#cuIngTalal").innerHTML = L.length ? L.map(x => `
-                    <div class="crmPropPick">
-                        <span class="flex-fill min-w-0 text-truncate small">#${x.id} ${esc(x.cim || Types.label(x.tipus))} <span class="text-body-secondary">${x.ar ? esc(Utils.eur(x.ar)) : ""}${x.sajat ? "" : ` · ${Crm.t("crmNotOurs")}`}</span></span>
-                        <button type="button" class="btn btn-sm btn-outline-primary py-0" data-kapcsol="${x.id}" data-szerep="erdeklodik">${Crm.t("crmLinkRole_erdeklodik")}</button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary py-0" data-kapcsol="${x.id}" data-szerep="tulajdonos">${Crm.t("crmLinkRole_tulajdonos")}</button>
-                    </div>`).join("") : `<p class="small text-body-secondary mb-0 mt-1">${Crm.t("crmPropNoResult")}</p>`;
-                $("#cuIngTalal").querySelectorAll("[data-kapcsol]").forEach(b => b.onclick = () =>
-                    Crm.api(`/ugyfelek/${u.id}/ingatlan`, { method: "POST", body: { ingatlan_id: b.dataset.kapcsol, szerep: b.dataset.szerep } }).then(ujra).catch(err => alert(Crm.hiba(err))));
-            });
-            $("#cuIngQ").oninput = e => { clearTimeout(tt); tt = setTimeout(() => keres(e.target.value), 300); };
-            tartalom.querySelectorAll("[data-kapcs]").forEach(s => s.onchange = () =>
-                Crm.api(`/ugyfelek/${u.id}/ingatlan`, { method: "POST", body: { ingatlan_id: s.dataset.kapcs, szerep: s.dataset.szerep, allapot: s.value } }).then(ujra).catch(err => alert(Crm.hiba(err))));
-            tartalom.querySelectorAll("[data-levesz]").forEach(b => b.onclick = () => {
-                if (!confirm(Crm.t("crmUnlinkConfirm"))) return;
-                Crm.api(`/ugyfelek/${u.id}/ingatlan/${b.dataset.levesz}`, { method: "DELETE" }).then(ujra).catch(err => alert(Crm.hiba(err)));
-            });
-            // Illeszkedő ajánlása: kapcsolás „elküldve” állapottal
-            tartalom.querySelectorAll("[data-ajanl]").forEach(b => b.onclick = () =>
-                Crm.api(`/ugyfelek/${u.id}/ingatlan`, { method: "POST", body: { ingatlan_id: b.dataset.ajanl, szerep: "erdeklodik", allapot: "kuldve" } })
-                    .then(() => { Crm.jelez(Crm.t("crmOffered")); ujra(); }).catch(err => alert(Crm.hiba(err))));
-
-            tartalom.querySelectorAll("[data-tevtorol]").forEach(b => b.onclick = () => {
-                if (!confirm(Crm.t("crmDeleteEntry"))) return;
-                Crm.api(`/ugyfelek/${u.id}/tevekenyseg/${b.dataset.tevtorol}`, { method: "DELETE" }).then(ujra).catch(err => alert(Crm.hiba(err)));
-            });
-
-            // feladatok (kész / szerkesztés) – az adatlapon maradva
-            tartalom.querySelectorAll("[data-kesz]").forEach(cb => cb.onchange = () =>
-                Crm.api(`/feladatok/${cb.dataset.kesz}/kesz`, { method: "POST", body: { kesz: cb.checked } }).then(ujra).catch(err => alert(Crm.hiba(err))));
-            tartalom.querySelectorAll("[data-fszerk]").forEach(b => b.onclick = () => Crm.feladatSzerk(JSON.parse(b.dataset.fszerk), ujra));
-        }).catch(e => {
-            tartalom.innerHTML = `<div class="modal-body"><div class="alert alert-danger mb-0">${Crm.hiba(e)}</div></div>`;
-        });
-    }
-
-    // A bejegyzés szövege (a megtekintés eredményénél az érdeklődés jelölése lefordítva)
-    static tevSzoveg(t) {
-        const m = String(t.szoveg || "").match(/^\[(nagyon|talan|nem)\]\s*(.*)$/s);
-        if (t.tipus === "megtekintes" && m) return `<span class="crmSt crmSt-${m[1] === "nagyon" ? "nyert" : m[1] === "nem" ? "elvesztett" : "targyalas"}">${Crm.t("crmInt_" + m[1])}</span> ${Crm.esc(m[2] === "–" ? "" : m[2])}`;
-        return Crm.esc(t.szoveg);
-    }
-
-    // Az idővonal sorának címe (a rendszer-bejegyzések szövegesen)
-    static tevCim(t) {
-        if (t.tipus !== "rendszer") return Crm.t("crmTev_" + t.tipus);
-        const s = String(t.szoveg || "");
-        if (s === "letrehozva") return Crm.t("crmSys_created");
-        if (s === "letrehozva_uzenetbol") return Crm.t("crmSys_fromMsg");
-        if (s.startsWith("allapot:")) {
-            const [a, b] = s.slice(8).split(">");
-            return Crm.t("crmSys_status", { a: Crm.t("crmSt_" + a), b: Crm.t("crmSt_" + b) });
-        }
-        if (s.startsWith("folyamat:")) {
-            const [a, b] = s.slice(9).split(">");
-            return Crm.t("crmSys_process", { a: Crm.t("fl_" + a), b: Crm.t("fl_" + b) });
-        }
-        if (s.startsWith("felelos:")) {
-            const id = s.slice(8);
-            return id ? Crm.t("crmSys_owner", { nev: Crm.esc(Crm.tagNev(id) || "#" + id) }) : Crm.t("crmSys_ownerNone");
-        }
-        if (s.startsWith("ingatlan:")) {
-            const [, szerep, all] = s.split(":");
-            return Crm.t("crmSys_prop", { mi: Crm.t((szerep === "tulajdonos" ? "crmOwnSt_" : "crmLinkSt_") + (all || "uj")) });
-        }
-        if (s === "letrehozva_ajanlatbol") return Crm.t("ofSys_created");
-        if (s === "letrehozva_megtekintesbol") return Crm.t("mkSys_created");
-        if (s === "letrehozva_hivasbol") return Crm.t("mkSys_fromCall");
-        if (s === "mk_lemondva") return Crm.t("mkSys_cancelled");
-        if (s === "ajanlat_meghivo") return Crm.t("mkSys_invited");
-        if (s === "ajanlat_visszavonva") return Crm.t("ofSys_withdrawn");
-        if (s.startsWith("ajanlat_")) {
-            const [st, ossz] = s.slice(8).split(":");
-            return Crm.t("ofSys_" + st) + (ossz ? " – " + Crm.esc(ossz) : "");
-        }
-        if (s.startsWith("irat_feltoltve:")) {
-            const [, kulcs, ...nev] = s.split(":");
-            return Crm.t("dcSys_uploaded", { nev: kulcs ? CrmDocs.nev({ kulcs, nev: nev.join(":") }) : Crm.esc(nev.join(":")) });
-        }
-        if (s.startsWith("megt_terv:")) return Crm.t("crmSys_viewPlan", { ido: Crm.hatarido(s.slice(10)) });
-        if (s.startsWith("megt_elmaradt")) return Crm.t("crmSys_viewMissed") + (s.includes(":") ? " – " + Crm.esc(s.split(":").slice(1).join(":")) : "");
-        if (s.startsWith("megt_lemondva")) return Crm.t("crmSys_viewCancelled") + (s.includes(":") ? " – " + Crm.esc(s.split(":").slice(1).join(":")) : "");
-        if (s.startsWith("feladat:")) return Crm.t("crmSys_task", { cim: Crm.esc(s.slice(8)) });
-        if (s.startsWith("kesz:")) return Crm.t("crmSys_done", { cim: Crm.esc(s.slice(5)) });
-        return Crm.esc(s);
-    }
-
-    // ===================== FELADATOK =====================
-
-    static feladatok(body) {
-        const f = Crm.fSzuro;
-        Crm.betolt(body);
-        const qs = new URLSearchParams({ ...(f.felelos ? { felelos: f.felelos } : {}), ...(f.kesz ? { kesz: 1 } : {}) }).toString();
-        Crm.api("/feladatok?" + qs).then(L => {
-            const most = new Date();
-            const maVege = new Date(); maVege.setHours(23, 59, 59, 999);
-            const holnapVege = new Date(maVege.getTime() + 86400000);
-            const hetVege = new Date(maVege.getTime() + 7 * 86400000);
-            const csop = { kesik: [], ma: [], holnap: [], het: [], kesobb: [], nincs: [] };
-            if (!f.kesz) {
-                L.forEach(x => {
-                    const h = Crm.helyi(x.hatarido);
-                    if (!h) csop.nincs.push(x);
-                    else if (h < most && h.toDateString() !== most.toDateString()) csop.kesik.push(x);
-                    else if (h <= maVege) csop.ma.push(x);
-                    else if (h <= holnapVege) csop.holnap.push(x);
-                    else if (h <= hetVege) csop.het.push(x);
-                    else csop.kesobb.push(x);
-                });
-            }
-            body.innerHTML = `
-                <div class="crmFilters">
-                    <div class="btn-group btn-group-sm" role="group">
-                        <button type="button" class="btn ${!f.kesz ? "btn-primary" : "btn-outline-secondary"}" data-fk="0">${Crm.t("crmOpenTasks")}</button>
-                        <button type="button" class="btn ${f.kesz ? "btn-primary" : "btn-outline-secondary"}" data-fk="1">${Crm.t("crmDoneTab")}</button>
-                    </div>
-                    ${Crm.vezeto && Crm.tagok.length > 1 ? `
-                    <select class="form-select form-select-sm w-auto" id="crmFFel" aria-label="${Crm.esc(Crm.t("crmOwner"))}">
-                        <option value="">${Crm.t("crmEveryone")}</option>
-                        <option value="en" ${f.felelos === "en" ? "selected" : ""}>${Crm.t("crmMine")}</option>
-                        ${Crm.tagok.filter(t => t.id !== Crm.en).map(t => `<option value="${t.id}" ${String(f.felelos) === String(t.id) ? "selected" : ""}>${Crm.esc(t.nev)}</option>`).join("")}
-                    </select>` : ""}
-                </div>
-                ${L.length ? (f.kesz
-                    ? `<div class="card"><div class="list-group list-group-flush">${L.map(x => Crm.feladatSor(x)).join("")}</div></div>`
-                    : Object.entries(csop).filter(([, l]) => l.length).map(([k, l]) => `
-                        <div class="card mb-3">
-                            <div class="card-header py-2"><h6 class="mb-0 ${k === "kesik" ? "text-danger" : ""}">${Crm.t("crmGrp_" + k)} <span class="badge text-bg-light">${l.length}</span></h6></div>
-                            <div class="list-group list-group-flush">${l.map(x => Crm.feladatSor(x)).join("")}</div>
-                        </div>`).join(""))
-                : `<div class="emptyState"><i class="fa-solid fa-list-check"></i><h5>${Crm.t(f.kesz ? "crmNoDone" : "crmNoTasks")}</h5><p>${Crm.t("crmNoTasksHint")}</p></div>`}`;
-            body.querySelectorAll("[data-fk]").forEach(b => b.onclick = () => { f.kesz = b.dataset.fk === "1"; Crm.feladatok(body); });
-            const ff = body.querySelector("#crmFFel");
-            if (ff) ff.onchange = () => { f.felelos = ff.value; Crm.feladatok(body); };
-            Crm.kotesek(body);
-        }).catch(e => { body.innerHTML = `<div class="alert alert-danger">${Crm.hiba(e)}</div>`; });
-    }
+    // ===================== FELADAT =====================
 
     static feladatSzerk(f, utana) {
         const uj = !f || !f.id;
         f = f || { felelos_id: Crm.en };
-        const { tartalom, modal } = Svc.modal("crmFeladat", "");
         const esc = Crm.esc;
         const h = Crm.helyi(f.hatarido);
-        const hErtek = h ? new Date(h.getTime() - h.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
-        tartalom.innerHTML = `
-            <div class="modal-header">
-                <h5 class="modal-title">${Crm.t(uj ? "crmNewTask" : "crmEditTask")}</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${esc(Crm.t("crmClose"))}"></button>
-            </div>
-            <form class="modal-body" id="crmFelForm" novalidate>
-                <label class="form-label small mb-1" for="cfCim">${Crm.t("crmTaskTitle")} *</label>
-                <input class="form-control mb-2" id="cfCim" maxlength="200" required value="${esc(f.cim)}" placeholder="${esc(Crm.t("crmTaskPh"))}">
-                <div class="d-flex flex-wrap gap-1 mb-3">
-                    ${["crmQ_call", "crmQ_viewing", "crmQ_send", "crmQ_docs"].map(k => `<button type="button" class="btn btn-sm btn-outline-secondary py-0" data-gyors="${esc(Crm.t(k))}">${Crm.t(k)}</button>`).join("")}
-                </div>
-                <label class="form-label small mb-1" for="cfIdo">${Crm.t("crmDue")}</label>
-                <input type="datetime-local" class="form-control mb-1" id="cfIdo" value="${hErtek}">
-                <div class="d-flex flex-wrap gap-1 mb-3">
-                    <button type="button" class="btn btn-sm btn-link p-0 me-2" data-nap="0">${Crm.t("crmToday")}</button>
-                    <button type="button" class="btn btn-sm btn-link p-0 me-2" data-nap="1">${Crm.t("crmTomorrow")}</button>
-                    <button type="button" class="btn btn-sm btn-link p-0 me-2" data-nap="7">${Crm.t("crmInAWeek")}</button>
-                </div>
-                ${Crm.vezeto && Crm.tagok.length > 1 ? `
-                <label class="form-label small mb-1" for="cfFelelos">${Crm.t("crmOwner")}</label>
-                <select class="form-select mb-3" id="cfFelelos">${Crm.tagOpciok(f.felelos_id, false)}</select>` : ""}
-                ${f.ugyfel_id ? `<p class="small mb-2"><i class="fa-regular fa-user" aria-hidden="true"></i> ${Crm.t("crmForContact")}: <b>${esc(f.ugyfel_nev || "#" + f.ugyfel_id)}</b></p>` : ""}
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="cfFontos" ${f.fontos ? "checked" : ""}>
-                    <label class="form-check-label" for="cfFontos">${Crm.t("crmImportant")}</label>
-                </div>
-                <div class="alert alert-danger small py-2 mt-3" id="cfHiba" hidden></div>
-            </form>
-            <div class="modal-footer">
-                ${!uj ? `<button type="button" class="btn btn-outline-danger me-auto" id="cfTorol"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>` : ""}
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${Crm.t("crmCancel")}</button>
-                <button type="submit" class="btn btn-primary" form="crmFelForm" id="cfMent">${Crm.t("crmSave")}</button>
-            </div>`;
-        modal.show();
-        const $ = s => tartalom.querySelector(s);
-        setTimeout(() => $("#cfCim").focus(), 300);
-        tartalom.querySelectorAll("[data-gyors]").forEach(b => b.onclick = () => { $("#cfCim").value = b.dataset.gyors + (f.ugyfel_nev ? ` – ${f.ugyfel_nev}` : ""); });
-        tartalom.querySelectorAll("[data-nap]").forEach(b => b.onclick = () => {
-            const d = new Date(Date.now() + Number(b.dataset.nap) * 86400000);
-            d.setHours(Number(b.dataset.nap) === 0 ? Math.min(23, new Date().getHours() + 1) : 10, 0, 0, 0);
-            $("#cfIdo").value = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        const kesz = () => { if (utana) utana(); else Crm.frissit(); };
+        const a = Crm.ablak("crmFeladat", {
+            cim: Crm.t(uj ? "crmNewTask" : "crmEditTask"), fokusz: "#cfCim",
+            test: `
+                <div class="wkUrlap egy">
+                    <div class="wkMezo"><label for="cfCim">${Crm.t("crmTaskTitle")} *</label>
+                        <input class="form-control" id="cfCim" maxlength="200" required autocomplete="off" value="${esc(f.cim)}" placeholder="${esc(Crm.t("crmTaskPh"))}">
+                        <div class="wkGombSor kis mt-2">${["crmQ_call", "crmQ_viewing", "crmQ_send", "crmQ_docs"].map(k => `<button type="button" class="wkChip" data-gyors="${esc(Crm.t(k))}">${Crm.t(k)}</button>`).join("")}</div></div>
+                    <div class="wkMezo"><span class="wkMezoCim">${Crm.t("wkWhen")}</span>
+                        <div class="wkGombSor kis mb-2">${[["0", "crmToday"], ["1", "crmTomorrow"], ["3", "wkF_3"], ["7", "crmInAWeek"]].map(([n, k]) => `<button type="button" class="wkChip" data-nap="${n}">${Crm.t(k)}</button>`).join("")}</div>
+                        <input type="datetime-local" class="form-control" id="cfIdo" value="${h ? `${Crm.ymd(h)}T${Crm.hhmm(h)}` : ""}" aria-label="${esc(Crm.t("crmDue"))}"></div>
+                    <div class="wkMezo"><span class="wkMezoCim">${Crm.t("crmForContact")}</span><div id="cfUgyfel"></div></div>
+                    ${Crm.tobben ? `<div class="wkMezo"><label for="cfFelelos">${Crm.t("crmOwner")}</label><select class="form-select" id="cfFelelos">${Crm.tagOpciok(f.felelos_id || Crm.en, false)}</select></div>` : ""}
+                    <label class="form-check"><input class="form-check-input" type="checkbox" id="cfFontos" ${f.fontos ? "checked" : ""}><span class="form-check-label">${Crm.t("crmImportant")}</span></label>
+                </div>${Crm.hibaSor()}`,
+            lab: `${!uj ? `<button type="button" class="btn btn-link text-danger me-auto" id="cfTorol">${Crm.t("crmDelete")}</button>` : ""}${Crm.mentGomb()}`,
+            form: () => {
+                const cim = a.$("#cfCim").value.trim();
+                if (!cim) { a.$("#cfCim").classList.add("is-invalid"); a.$("#cfCim").focus(); return; }
+                a.$("#wkMent").disabled = true;
+                Crm.api(uj ? "/feladatok" : `/feladatok/${f.id}`, { method: uj ? "POST" : "PUT", body: { cim, hatarido: a.$("#cfIdo").value || null, fontos: a.$("#cfFontos").checked,
+                    felelos_id: a.$("#cfFelelos") ? a.$("#cfFelelos").value : (f.felelos_id || Crm.en), ugyfel_id: ugyfel.ertek ? ugyfel.ertek.id : null } })
+                    .then(() => { a.modal.hide(); Crm.jelez(Crm.t("crmSaved")); kesz(); })
+                    .catch(err => { a.$("#wkMent").disabled = false; a.$("#wkHiba").textContent = Crm.hiba(err); a.$("#wkHiba").hidden = false; });
+            }
         });
-        $("#crmFelForm").onsubmit = e => {
-            e.preventDefault();
-            const cim = $("#cfCim").value.trim();
-            if (!cim) { $("#cfCim").classList.add("is-invalid"); return; }
-            $("#cfMent").disabled = true;
-            Crm.api(uj ? "/feladatok" : `/feladatok/${f.id}`, {
-                method: uj ? "POST" : "PUT",
-                body: { cim, hatarido: $("#cfIdo").value || null, fontos: $("#cfFontos").checked, felelos_id: $("#cfFelelos") ? $("#cfFelelos").value : (f.felelos_id || Crm.en), ugyfel_id: f.ugyfel_id || null }
-            }).then(() => { modal.hide(); Crm.jelez(Crm.t("crmSaved")); if (utana) utana(); else Crm.frissit(); })
-                .catch(err => { $("#cfMent").disabled = false; $("#cfHiba").textContent = Crm.hiba(err); $("#cfHiba").hidden = false; });
-        };
-        const tor = $("#cfTorol");
-        if (tor) tor.onclick = () => {
-            if (!confirm(Crm.t("crmDeleteTask"))) return;
-            Crm.api(`/feladatok/${f.id}`, { method: "DELETE" }).then(() => { modal.hide(); if (utana) utana(); else Crm.frissit(); }).catch(err => alert(Crm.hiba(err)));
-        };
+        const ugyfel = Crm.valaszto(a.$("#cfUgyfel"), { hely: Crm.t("wkPickClientOpt"), cimke: Crm.t("crmForContact"), keres: Crm.keresUgyfel, ertek: f.ugyfel_id ? { id: f.ugyfel_id, nev: f.ugyfel_nev || "#" + f.ugyfel_id } : null });
+        a.$$("[data-gyors]").forEach(b => b.onclick = () => { a.$("#cfCim").value = b.dataset.gyors + (ugyfel.ertek ? `: ${ugyfel.ertek.nev}` : ""); a.$("#cfCim").classList.remove("is-invalid"); });
+        a.$$("[data-nap]").forEach(b => b.onclick = () => {
+            const n = Number(b.dataset.nap), d = new Date(Date.now() + n * 86400000);
+            d.setHours(n === 0 ? Math.min(23, new Date().getHours() + 1) : 10, 0, 0, 0);
+            a.$("#cfIdo").value = `${Crm.ymd(d)}T${Crm.hhmm(d)}`;
+        });
+        const tor = a.$("#cfTorol");
+        if (tor) tor.onclick = () => { a.modal.hide(); Crm.kerdez(Crm.t("crmDeleteTask"), { ok: Crm.t("crmDelete"), veszely: true }).then(ok => { if (ok) Crm.api(`/feladatok/${f.id}`, { method: "DELETE" }).then(kesz).catch(Crm.baj); }); };
     }
 
-    // ===================== BEÉRKEZŐ =====================
-
-    static beerkezo(body) {
-        Crm.betolt(body);
-        Crm.api("/beerkezo").then(L => {
-            Crm.badge(L.length);
-            const esc = Crm.esc;
-            body.innerHTML = L.length ? L.map(c => `
-                <article class="crmInbox" data-felado="${esc(c.felado_id)}">
-                    <div class="d-flex flex-wrap gap-2 align-items-start">
-                        <div class="flex-fill min-w-0">
-                            <b>${esc(c.nev || c.email || Crm.t("crmUnknown"))}</b>
-                            ${c.meglevo ? `<span class="badge text-bg-info ms-1">${Crm.t("crmExisting")}</span>` : `<span class="badge text-bg-warning ms-1">${Crm.t("crmNewLead")}</span>`}
-                            <div class="small text-body-secondary">
-                                ${c.telefon ? `<a href="tel:${esc(c.telefon)}">${esc(c.telefon)}</a> · ` : ""}${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a> · ` : ""}${Utils.ago(c.utolso)}
-                            </div>
-                        </div>
-                        <div class="d-flex flex-wrap gap-2 align-items-center">
-                            ${!c.meglevo ? `<div class="form-check small m-0"><input class="form-check-input" type="checkbox" id="crmCb${esc(c.felado_id)}" checked><label class="form-check-label" for="crmCb${esc(c.felado_id)}">${Crm.t("crmCallBackTomorrow")}</label></div>` : ""}
-                            <button type="button" class="btn btn-sm btn-outline-secondary" data-elvet="${esc(c.felado_id)}" title="${esc(Crm.t("crmDismissHint"))}">${Crm.t("crmDismiss")}</button>
-                            <button type="button" class="btn btn-sm btn-primary" data-felvesz="${esc(c.felado_id)}">
-                                ${c.meglevo ? `<i class="fa-solid fa-link" aria-hidden="true"></i> ${Crm.t("crmAddToExisting", { nev: esc(c.meglevo.nev) })}` : `<i class="fa-solid fa-user-plus" aria-hidden="true"></i> ${Crm.t("crmMakeContact")}`}
-                            </button>
-                        </div>
-                    </div>
-                    ${c.ingatlanok.length ? `<div class="small mt-2"><i class="fa-solid fa-house" aria-hidden="true"></i> ${c.ingatlanok.map(i => `<a href="#listing/${i.id}">${esc(i.cim || "#" + i.id)}</a>`).join(", ")}</div>` : ""}
-                    <div class="crmInboxMsgs">
-                        ${c.uzenetek.slice(0, 3).map(m => `<blockquote class="small"><span class="text-body-secondary">${Crm.idopont(m.created_at)}</span><br>${esc(m.szoveg).slice(0, 600)}</blockquote>`).join("")}
-                        ${c.uzenetek.length > 3 ? `<div class="small text-body-secondary">${Crm.t("crmMoreMsgs", { n: c.uzenetek.length - 3 })}</div>` : ""}
-                    </div>
-                </article>`).join("")
-                : `<div class="emptyState"><i class="fa-solid fa-inbox"></i><h5>${Crm.t("crmInboxEmpty")}</h5><p>${Crm.t("crmInboxEmptyHint")}</p></div>`;
-
-            body.querySelectorAll("[data-felvesz]").forEach(b => b.onclick = () => {
-                b.disabled = true;
-                const cb = body.querySelector("#crmCb" + CSS.escape(b.dataset.felvesz));
-                Crm.api("/beerkezo/felvesz", { method: "POST", body: { felado_id: b.dataset.felvesz, feladat: cb && cb.checked ? Crm.t("crmQ_call") : null } })
-                    .then(v => { Crm.jelez(Crm.t(v.uj ? "crmLeadCreated" : "crmLeadAdded")); Crm.beerkezo(body); Crm.ugyfelNyit(v.ugyfel_id); })
-                    .catch(e => { b.disabled = false; alert(Crm.hiba(e)); });
-            });
-            body.querySelectorAll("[data-elvet]").forEach(b => b.onclick = () => {
-                if (!confirm(Crm.t("crmDismissConfirm"))) return;
-                Crm.api("/beerkezo/elvet", { method: "POST", body: { felado_id: b.dataset.elvet } }).then(() => Crm.beerkezo(body)).catch(e => alert(Crm.hiba(e)));
-            });
-        }).catch(e => { body.innerHTML = `<div class="alert alert-danger">${Crm.hiba(e)}</div>`; });
-    }
-
-    // ===================== TÁBLA (állapot-oszlopok, húzással) =====================
-
-    static kanban(body) {
-        const f = Crm.szuro;
-        Crm.betolt(body);
-        const qs = new URLSearchParams(Object.entries({ ...f, allapot: "" }).filter(([, v]) => v)).toString();
-        Crm.api("/ugyfelek?" + qs).then(v => {
-            const esc = Crm.esc;
-            const oszlopok = [...Crm.NYITOTT, "nyert", "elvesztett"];
-            body.innerHTML = `
-                <div class="crmFilters">
-                    ${Crm.nezetValto()}
-                    <input type="search" class="form-control form-control-sm" id="crmQ" placeholder="${esc(Crm.t("crmSearch"))}" value="${esc(f.q)}" aria-label="${esc(Crm.t("crmSearch"))}">
-                    ${Crm.vezeto && Crm.tagok.length > 1 ? `
-                    <select class="form-select form-select-sm" id="crmFFelelos" aria-label="${esc(Crm.t("crmOwner"))}">
-                        <option value="">${Crm.t("crmAllOwners")}</option>
-                        ${Crm.tagok.map(t => `<option value="${t.id}" ${String(f.felelos) === String(t.id) ? "selected" : ""}>${esc(t.nev)}</option>`).join("")}
-                    </select>` : ""}
-                </div>
-                <p class="small text-body-secondary">${Crm.t("crmBoardHelp")}</p>
-                <div class="crmBoard">
-                    ${oszlopok.map(a => {
-                        const L = v.ugyfelek.filter(u => u.allapot === a);
-                        return `
-                        <section class="crmCol" data-oszlop="${a}" aria-label="${esc(Crm.t("crmSt_" + a))}">
-                            <h6 class="crmColHead">${Crm.allapotBadge(a)} <span class="text-body-secondary">${L.length}</span></h6>
-                            <div class="crmColBody">
-                                ${L.map(u => `
-                                    <article class="crmKCard" draggable="true" data-kartya="${u.id}" tabindex="0">
-                                        <b class="d-block text-truncate">${esc(u.nev)}</b>
-                                        <div class="small text-body-secondary text-truncate">${Crm.szerepek(u.szerepek)}${u.telefon ? ` · ${esc(u.telefon)}` : ""}</div>
-                                        <div class="small d-flex justify-content-between gap-2 mt-1">
-                                            <span class="${u.kov_feladat && Crm.kesik(u.kov_feladat) ? "text-danger fw-semibold" : "text-body-secondary"}">${u.kov_feladat ? `<i class="fa-regular fa-clock" aria-hidden="true"></i> ${Crm.hatarido(u.kov_feladat)}` : ""}</span>
-                                            ${Crm.vezeto && u.felelos_nev ? `<span class="text-body-secondary text-truncate">${esc(u.felelos_nev)}</span>` : ""}
-                                        </div>
-                                        <label class="visually-hidden" for="kSel${u.id}">${Crm.t("crmStatus")}</label>
-                                        <select class="form-select form-select-sm crmKSel" id="kSel${u.id}" data-ksel="${u.id}">
-                                            ${Crm.ALLAPOTOK.map(x => `<option value="${x}" ${x === a ? "selected" : ""}>${Crm.t("crmSt_" + x)}</option>`).join("")}
-                                        </select>
-                                    </article>`).join("") || `<p class="small text-body-secondary text-center my-3">${Crm.t("crmColEmpty")}</p>`}
-                            </div>
-                        </section>`;
-                    }).join("")}
-                </div>`;
-            Crm.nezetValtoKot(body);
-            let t = null;
-            body.querySelector("#crmQ").oninput = e => { clearTimeout(t); t = setTimeout(() => { f.q = e.target.value; Crm.kanban(body); }, 350); };
-            const ff = body.querySelector("#crmFFelelos");
-            if (ff) ff.onchange = () => { f.felelos = ff.value; Crm.kanban(body); };
-
-            const valt = (id, allapot) => Crm.api(`/ugyfelek/${id}`, { method: "PATCH", body: { allapot } })
-                .then(() => { Crm.jelez(Crm.t("crmMoved", { a: Crm.t("crmSt_" + allapot) })); Crm.kanban(body); })
-                .catch(e => alert(Crm.hiba(e)));
-            body.querySelectorAll("[data-kartya]").forEach(k => {
-                k.onclick = e => { if (e.target.closest("select")) return; Crm.ugyfelNyit(k.dataset.kartya); };
-                k.onkeydown = e => { if (e.key === "Enter") Crm.ugyfelNyit(k.dataset.kartya); };
-                k.ondragstart = e => { e.dataTransfer.setData("text/plain", k.dataset.kartya); k.classList.add("drag"); };
-                k.ondragend = () => k.classList.remove("drag");
-            });
-            body.querySelectorAll("[data-ksel]").forEach(sel => sel.onchange = () => valt(sel.dataset.ksel, sel.value));
-            body.querySelectorAll("[data-oszlop]").forEach(o => {
-                o.ondragover = e => { e.preventDefault(); o.classList.add("over"); };
-                o.ondragleave = () => o.classList.remove("over");
-                o.ondrop = e => {
-                    e.preventDefault();
-                    o.classList.remove("over");
-                    const id = e.dataTransfer.getData("text/plain");
-                    const kartya = body.querySelector(`[data-kartya="${CSS.escape(id)}"]`);
-                    if (id && kartya && kartya.closest("[data-oszlop]") !== o) valt(id, o.dataset.oszlop);
-                };
-            });
-        }).catch(e => { body.innerHTML = `<div class="alert alert-danger">${Crm.hiba(e)}</div>`; });
-    }
-
-    // ===================== MEGTEKINTÉSEK =====================
-
-    static megtIkon(st) {
-        return { tervezett: "fa-regular fa-calendar", megtortent: "fa-solid fa-circle-check text-success", elmaradt: "fa-solid fa-user-xmark text-danger", lemondva: "fa-solid fa-ban text-body-secondary" }[st] || "fa-regular fa-calendar";
-    }
-
-    // Egy megtekintés sora (mezo: "ugyfel" = az ügyfél adatlapján – ott az ingatlan a fontos)
-    static megtSor(m, mezo) {
-        const esc = Crm.esc;
-        const mult = m.statusz === "tervezett" && Crm.kesik(m.kezdet);
-        return `
-            <div class="list-group-item crmViewRow">
-                <i class="${Crm.megtIkon(m.statusz)} crmViewIcon" aria-hidden="true"></i>
-                <div class="flex-fill min-w-0">
-                    <a href="#" class="fw-semibold" data-megt="${m.id}">${Crm.hatarido(m.kezdet)}</a>
-                    <span class="small text-body-secondary"> · ${Crm.t("crmVSt_" + m.statusz)}${m.erdeklodes ? ` · ${Crm.t("crmInt_" + m.erdeklodes)}` : ""}</span>
-                    <div class="small text-truncate">
-                        ${mezo !== "ugyfel" && m.ugyfel_id ? `<a href="#" data-ugyfel="${m.ugyfel_id}">${esc(m.ugyfel_nev || "")}</a>` : ""}
-                        ${m.ingatlan_id ? `${mezo !== "ugyfel" ? " · " : ""}<a href="#" data-ingatlan="${m.ingatlan_id}"><i class="fa-solid fa-house" aria-hidden="true"></i> ${esc(m.ingatlan_cim || "#" + m.ingatlan_id)}</a>` : ""}
-                        ${Crm.vezeto && m.felelos_nev ? ` · <i class="fa-regular fa-user" aria-hidden="true"></i> ${esc(m.felelos_nev)}` : ""}
-                    </div>
-                </div>
-                ${mult ? `<button type="button" class="btn btn-sm btn-warning text-nowrap" data-eredmeny="${m.id}">${Crm.t("crmRecordResult")}</button>` : ""}
-            </div>`;
-    }
-
-    static hetfo(d) {
-        const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-        x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
-        return x;
-    }
-
-    static ymd(d) {
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    }
-
-    static megtekintesek(body) {
-        if (!Crm.het) Crm.het = Crm.hetfo(new Date());
-        const f = Crm.mSzuro;
-        const tol = Crm.het;
-        const ig = new Date(tol.getTime()); ig.setDate(ig.getDate() + 6);
-        Crm.betolt(body);
-        const qs = new URLSearchParams({ tol: Crm.ymd(tol), ig: Crm.ymd(ig), ...(f.felelos ? { felelos: f.felelos } : {}) }).toString();
-        Crm.api("/megtekintesek?" + qs).then(L => {
-            const esc = Crm.esc;
-            const napok = [...Array(7)].map((_, n) => { const d = new Date(tol.getTime()); d.setDate(d.getDate() + n); return d; });
-            const ma = Crm.ymd(new Date());
-            body.innerHTML = `
-                ${Crm.ter ? `<div id="crmIdosav" class="mb-3"></div>` : ""}
-                <div class="crmFilters">
-                    <div class="btn-group btn-group-sm" role="group">
-                        <button type="button" class="btn btn-outline-secondary" id="crmHetE" aria-label="${esc(Crm.t("crmPrevWeek"))}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
-                        <button type="button" class="btn btn-outline-secondary" id="crmHetMa">${Crm.t("crmThisWeek")}</button>
-                        <button type="button" class="btn btn-outline-secondary" id="crmHetK" aria-label="${esc(Crm.t("crmNextWeek"))}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-                    </div>
-                    <b class="ms-1">${Crm.nap(tol)} – ${Crm.nap(ig)}</b>
-                    ${Crm.vezeto && Crm.tagok.length > 1 ? `
-                    <select class="form-select form-select-sm ms-auto" id="crmMFel" aria-label="${esc(Crm.t("crmOwner"))}">
-                        <option value="">${Crm.t("crmEveryone")}</option>
-                        <option value="en" ${f.felelos === "en" ? "selected" : ""}>${Crm.t("crmMine")}</option>
-                        ${Crm.tagok.filter(t => t.id !== Crm.en).map(t => `<option value="${t.id}" ${String(f.felelos) === String(t.id) ? "selected" : ""}>${esc(t.nev)}</option>`).join("")}
-                    </select>` : ""}
-                </div>
-                <div class="crmWeek">
-                    ${napok.map(d => {
-                        const k = Crm.ymd(d);
-                        const nap = L.filter(m => String(m.kezdet).slice(0, 10) === k);
-                        return `
-                        <section class="crmDay ${k === ma ? "today" : ""}" aria-label="${esc(d.toLocaleDateString(Utils.locale(), { weekday: "long", month: "long", day: "numeric" }))}">
-                            <header class="crmDayHead">
-                                <span>${esc(d.toLocaleDateString(Utils.locale(), { weekday: "short" }))}</span>
-                                <b>${d.getDate()}</b>
-                                <button type="button" class="btn btn-sm btn-link p-0 ms-auto" data-napra="${k}" aria-label="${esc(Crm.t("crmNewViewing"))}"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
-                            </header>
-                            ${nap.map(m => `
-                                <button type="button" class="crmEvent st-${esc(m.statusz)}" data-megt="${m.id}">
-                                    <span class="crmEventTime"><i class="${Crm.tipusIkon(m.tipus)} crmEventTip" aria-hidden="true" title="${esc(Crm.t("evT_" + (m.tipus || "megtekintes")))}"></i> ${esc(String(m.kezdet).slice(11, 16))}</span>
-                                    <span class="d-block fw-semibold text-truncate">${esc(m.ugyfel_nev || "")}</span>
-                                    <span class="d-block small text-truncate">${esc(m.ingatlan_cim || "")}</span>
-                                    ${Crm.vezeto && m.felelos_nev ? `<span class="d-block small text-truncate opacity-75">${esc(m.felelos_nev)}</span>` : ""}
-                                </button>`).join("") || `<p class="small text-body-secondary text-center my-2 crmDayEmpty">–</p>`}
-                        </section>`;
-                    }).join("")}
-                </div>
-                <p class="small text-body-secondary mt-2">${Crm.t("crmWeekHelp")}</p>`;
-            const lep = n => { Crm.het = new Date(Crm.het.getTime() + n * 7 * 86400000); Crm.megtekintesek(body); };
-            // Megtekintési idősávok: mikor foglalhatnak az érdeklődők (js/offers/slots.js)
-            if (typeof Idosav !== "undefined") Idosav.sav(body.querySelector("#crmIdosav"));
-            body.querySelector("#crmHetE").onclick = () => lep(-1);
-            body.querySelector("#crmHetK").onclick = () => lep(1);
-            body.querySelector("#crmHetMa").onclick = () => { Crm.het = Crm.hetfo(new Date()); Crm.megtekintesek(body); };
-            const mf = body.querySelector("#crmMFel");
-            if (mf) mf.onchange = () => { f.felelos = mf.value; Crm.megtekintesek(body); };
-            body.querySelectorAll("[data-napra]").forEach(b => b.onclick = () => Crm.megtSzerk({ kezdet: b.dataset.napra + "T10:00", felelos_id: Crm.en }));
-            Crm.kotesek(body);
-        }).catch(e => { body.innerHTML = `<div class="alert alert-danger">${Crm.hiba(e)}</div>`; });
-    }
-
-    // Ügyfél / ingatlan választó listák a megtekintés ablakához
-    static valasztoAdat() {
-        return Promise.all([
-            Crm.api("/ugyfelek?allapot=").then(v => v.ugyfelek),
-            Crm.api("/ingatlanok?statusz=aktiv").catch(() => [])
-        ]);
-    }
+    // ===================== IDŐPONT =====================
+    // Fajta → kivel → melyik ingatlan → nap és óra egy-egy koppintással; ami foglalt, látszik.
 
     static megtSzerk(m, utana) {
-        const uj = !m || !m.id;
         m = m || {};
-        const { tartalom, modal } = Svc.modal("crmMegt", "");
+        const uj = !m.id;
         const esc = Crm.esc;
-        if (!m.kezdet) {
-            const d = new Date(Date.now() + 86400000); d.setHours(10, 0, 0, 0);
-            m.kezdet = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-        }
-        tartalom.innerHTML = `<div class="modal-body text-center py-4"><span class="spinner-border spinner-border-sm text-primary" role="status"></span></div>`;
-        modal.show();
-        Crm.valasztoAdat().then(([ugyfelek, ingatlanok]) => {
-            const ugyfelErtek = id => { const u = ugyfelek.find(x => x.id === Number(id)); return u ? `${u.nev}${u.telefon ? " · " + u.telefon : ""} [#${u.id}]` : ""; };
-            const ingErtek = id => { const i = ingatlanok.find(x => x.id === Number(id)); return i ? `${i.cim || Types.label(i.tipus)}${i.ar ? " · " + Utils.eur(i.ar) : ""} [#${i.id}]` : (id ? `${m.ingatlan_cim || ""} [#${id}]` : ""); };
-            tartalom.innerHTML = `
-                <div class="modal-header">
-                    <h5 class="modal-title">${Crm.t(uj ? "evNew" : "evEdit")}</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${esc(Crm.t("crmClose"))}"></button>
+        const k = Crm.helyi(m.kezdet);
+        let nap = k ? Crm.ymd(k) : Crm.ymd(new Date(Date.now() + 86400000));
+        let ora = k && (k.getHours() || k.getMinutes()) ? Crm.hhmm(k) : "";
+        const kesz = () => { if (utana) utana(); else Crm.frissit(); };
+        const a = Crm.ablak("crmMegt", {
+            cim: Crm.t(uj ? "evNew" : "evEdit"),
+            test: `
+                <div class="wkUrlap egy">
+                    ${Crm.gombok("cmTipus", Crm.MEGT_TIPUSOK.map(x => [x.k, Crm.t("evT_" + x.k), x.ikon]), m.tipus || "megtekintes", "tip")}
+                    <div class="wkMezo"><span class="wkMezoCim">${Crm.t("wkWithWhom")} *</span><div id="cmUgyfel"></div></div>
+                    <div class="wkMezo"><span class="wkMezoCim">${Crm.t("crmProperty")}</span><div id="cmIng"></div></div>
+                    <div class="wkMezo"><span class="wkMezoCim">${Crm.t("wkWhen")} *</span><div class="wkNapok" id="cmNapok"></div><div class="wkOrak" id="cmOrak"></div></div>
+                    <div class="wkUrlap">
+                        <div class="wkMezo"><label for="cmHossz">${Crm.t("crmDuration")}</label><select class="form-select" id="cmHossz">${[15, 30, 45, 60, 90, 120].map(n => `<option value="${n}" ${(m.hossz_perc || 30) === n ? "selected" : ""}>${n} ${Crm.t("crmMinutes")}</option>`).join("")}</select></div>
+                        ${Crm.tobben ? `<div class="wkMezo"><label for="cmFelelos">${Crm.t("crmWhoGoes")}</label><select class="form-select" id="cmFelelos">${Crm.tagOpciok(m.felelos_id || Crm.en, false)}</select></div>` : ""}
+                        <div class="wkMezo teli" data-hely><label for="cmHely" id="cmHelyL">${Crm.t("crmPlace")}</label><input class="form-control" id="cmHely" maxlength="200" autocomplete="off" value="${esc(m.hely)}" placeholder="${esc(Crm.t("crmPlacePh"))}"></div>
+                        <div class="wkMezo teli"><label for="cmMegj">${Crm.t("crmNotes")}</label><textarea class="form-control" id="cmMegj" rows="2" maxlength="1000">${esc(m.megjegyzes)}</textarea></div>
+                    </div>
                 </div>
-                <form class="modal-body" id="crmMegtForm" novalidate>
-                    <div class="evTipusok mb-3" role="radiogroup" aria-label="${esc(Crm.t("evType"))}">
-                        ${Crm.MEGT_TIPUSOK.map(x => `
-                            <label class="evTipus">
-                                <input type="radio" class="btn-check" name="cmTipus" value="${x.k}" ${(m.tipus || "megtekintes") === x.k ? "checked" : ""}>
-                                <span><i class="${x.ikon}" aria-hidden="true"></i> ${Crm.t("evT_" + x.k)}</span>
-                            </label>`).join("")}
-                    </div>
-                    <label class="form-label small mb-1" for="cmUgyfel">${Crm.t("crmForContact")} *</label>
-                    <input class="form-control mb-1" id="cmUgyfel" list="cmUgyfelL" autocomplete="off" value="${esc(ugyfelErtek(m.ugyfel_id) || (m.ugyfel_id ? `${m.ugyfel_nev || ""} [#${m.ugyfel_id}]` : ""))}" placeholder="${esc(Crm.t("crmPickContact"))}">
-                    <datalist id="cmUgyfelL">${ugyfelek.map(u => `<option value="${esc(ugyfelErtek(u.id))}">`).join("")}</datalist>
-                    <button type="button" class="btn btn-link btn-sm p-0 mb-3" id="cmUjUgyfel"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> ${Crm.t("crmNewContact")}</button>
-
-                    <label class="form-label small mb-1 d-block" for="cmIngatlan">${Crm.t("crmProperty")}</label>
-                    <input class="form-control mb-3" id="cmIngatlan" list="cmIngL" autocomplete="off" value="${esc(ingErtek(m.ingatlan_id))}" placeholder="${esc(Crm.t("crmPickProperty"))}">
-                    <datalist id="cmIngL">${ingatlanok.map(i => `<option value="${esc(ingErtek(i.id))}">`).join("")}</datalist>
-
-                    <div class="row g-2 mb-3">
-                        <div class="col-7"><label class="form-label small mb-1" for="cmIdo">${Crm.t("crmWhen")} *</label><input type="datetime-local" class="form-control" id="cmIdo" value="${esc(String(m.kezdet).slice(0, 16))}"></div>
-                        <div class="col-5"><label class="form-label small mb-1" for="cmHossz">${Crm.t("crmDuration")}</label>
-                            <select class="form-select" id="cmHossz">${[15, 30, 45, 60, 90, 120].map(n => `<option value="${n}" ${(m.hossz_perc || 30) === n ? "selected" : ""}>${n} ${Crm.t("crmMinutes")}</option>`).join("")}</select></div>
-                    </div>
-                    ${Crm.vezeto && Crm.tagok.length > 1 ? `
-                    <label class="form-label small mb-1" for="cmFelelos">${Crm.t("crmWhoGoes")}</label>
-                    <select class="form-select mb-3" id="cmFelelos">${Crm.tagOpciok(m.felelos_id || Crm.en, false)}</select>` : ""}
-                    <label class="form-label small mb-1" for="cmHely" id="cmHelyL">${Crm.t("crmPlace")}</label>
-                    <input class="form-control mb-3" id="cmHely" maxlength="200" value="${esc(m.hely)}" placeholder="${esc(Crm.t("crmPlacePh"))}">
-                    <label class="form-label small mb-1" for="cmMegj">${Crm.t("crmNotes")}</label>
-                    <textarea class="form-control" id="cmMegj" rows="2" maxlength="1000">${esc(m.megjegyzes)}</textarea>
-                    <div class="alert alert-warning small py-2 mt-3" id="cmUtk" hidden></div>
-                    <div class="alert alert-danger small py-2 mt-3" id="cmHiba" hidden></div>
-                </form>
-                <div class="modal-footer">
-                    ${!uj ? `<button type="button" class="btn btn-outline-danger me-auto" id="cmTorol" aria-label="${esc(Crm.t("crmDelete"))}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>` : ""}
-                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${Crm.t("crmCancel")}</button>
-                    <button type="submit" class="btn btn-primary" form="crmMegtForm" id="cmMent">${Crm.t("crmSave")}</button>
-                </div>`;
-            const $ = q => tartalom.querySelector(q);
-            const idOf = v => { const x = String(v || "").match(/\[#(\d+)\]\s*$/); return x ? Number(x[1]) : null; };
-            const tipus = () => (tartalom.querySelector('input[name="cmTipus"]:checked') || { value: "megtekintes" }).value;
-            // a „Hely” mező a típushoz igazodik (online: link, hívás: nem kell)
-            const tipusValt = () => {
-                const t = tipus();
-                $("#cmHelyL").textContent = Crm.t(t === "online" ? "evLink" : "crmPlace");
-                $("#cmHely").placeholder = t === "online" ? "https://meet.google.com/…" : Crm.t("crmPlacePh");
-                $("#cmHely").closest("form").classList.toggle("evHivas", t === "hivas");
-            };
-            tartalom.querySelectorAll('input[name="cmTipus"]').forEach(r => r.onchange = tipusValt);
-            tipusValt();
-            $("#cmUjUgyfel").onclick = () => { modal.hide(); Crm.ugyfelSzerk(null, v => Crm.megtSzerk({ ...m, tipus: tipus(), ugyfel_id: v.id, ugyfel_nev: v.nev }, utana)); };
-            let mindenkepp = false;
-            const kuld = e => {
-                if (e) e.preventDefault();
-                const ugyfelId = idOf($("#cmUgyfel").value);
-                if (!ugyfelId) { $("#cmUgyfel").classList.add("is-invalid"); $("#cmHiba").textContent = Crm.t("crmErr_contact_required"); $("#cmHiba").hidden = false; return; }
-                if (!$("#cmIdo").value) { $("#cmIdo").classList.add("is-invalid"); return; }
-                $("#cmMent").disabled = true;
-                Crm.api(uj ? "/megtekintesek" : `/megtekintesek/${m.id}`, {
-                    method: uj ? "POST" : "PUT",
-                    body: { tipus: tipus(), ugyfel_id: ugyfelId, ingatlan_id: idOf($("#cmIngatlan").value), kezdet: $("#cmIdo").value, hossz_perc: $("#cmHossz").value,
-                        felelos_id: $("#cmFelelos") ? $("#cmFelelos").value : (m.felelos_id || Crm.en), hely: $("#cmHely").value, megjegyzes: $("#cmMegj").value, mindenkepp }
-                }).then(() => { modal.hide(); Crm.jelez(Crm.t("crmViewingSaved")); if (utana) utana(); Crm.frissit(); })
-                    .catch(err => {
-                        $("#cmMent").disabled = false;
-                        if (err.message === "overlap" && err.adat && err.adat.utkozes) {
-                            $("#cmUtk").innerHTML = `${Crm.t("crmOverlap", { ido: esc(err.adat.utkozes.ido), cim: esc(err.adat.utkozes.cim || "") })}
-                                <button type="button" class="btn btn-sm btn-outline-secondary ms-2" id="cmMeg">${Crm.t("crmSaveAnyway")}</button>`;
-                            $("#cmUtk").hidden = false;
-                            $("#cmMeg").onclick = () => { mindenkepp = true; kuld(); };
-                            return;
-                        }
-                        $("#cmHiba").textContent = Crm.hiba(err); $("#cmHiba").hidden = false;
-                    });
-            };
-            $("#crmMegtForm").onsubmit = kuld;
-            const tor = $("#cmTorol");
-            if (tor) tor.onclick = () => {
-                if (!confirm(Crm.t("crmDeleteViewing"))) return;
-                Crm.api(`/megtekintesek/${m.id}`, { method: "DELETE" }).then(() => { modal.hide(); if (utana) utana(); Crm.frissit(); }).catch(err => alert(Crm.hiba(err)));
-            };
+                <p class="wkFigyel" id="cmUtk" role="alert" hidden></p>${Crm.hibaSor()}`,
+            lab: `${!uj ? `<button type="button" class="btn btn-link text-danger me-auto" id="cmTorol">${Crm.t("crmDelete")}</button>` : ""}${Crm.mentGomb()}`,
+            form: () => kuld()
         });
+        const { $, $$ } = a;
+        const tipus = () => ($$('input[name="cmTipus"]').find(x => x.checked) || { value: "megtekintes" }).value;
+        const felelos = () => $("#cmFelelos") ? $("#cmFelelos").value : (m.felelos_id || Crm.en);
+
+        const ugyfel = Crm.valaszto($("#cmUgyfel"), { hely: Crm.t("wkPickClient"), cimke: Crm.t("wkWithWhom"), keres: Crm.keresUgyfel,
+            ertek: m.ugyfel_id ? { id: m.ugyfel_id, nev: m.ugyfel_nev || "#" + m.ugyfel_id, al: m.ugyfel_telefon } : null,
+            uj: { szoveg: q => q ? Crm.t("wkAddNamed", { nev: q }) : Crm.t("crmNewContact"), fn: q => {
+                const allapot = mostani();
+                a.modal.hide();
+                Crm.ugyfelSzerk({ szerepek: tipus() === "megtekintes" ? ["vevo"] : ["elado"], ...(/^[\d\s+()/-]{6,}$/.test(q) ? { telefon: q } : { nev: q }) }, v => Crm.megtSzerk({ ...allapot, ugyfel_id: v.id, ugyfel_nev: v.nev, ugyfel_telefon: v.telefon }, utana));
+            } } });
+        const ingatlan = Crm.valaszto($("#cmIng"), { hely: Crm.t("crmPickProperty"), cimke: Crm.t("crmProperty"), keres: Crm.keresIngatlan, ertek: m.ingatlan_id ? { id: m.ingatlan_id, nev: m.ingatlan_cim || "IP-" + m.ingatlan_id, al: "IP-" + m.ingatlan_id } : null });
+        const mostani = () => ({ ...m, tipus: tipus(), kezdet: nap ? `${nap}T${ora || "00:00"}` : null, hossz_perc: Number($("#cmHossz").value), felelos_id: Number(felelos()) || null, hely: $("#cmHely").value, megjegyzes: $("#cmMegj").value,
+            ingatlan_id: ingatlan.ertek ? ingatlan.ertek.id : null, ingatlan_cim: ingatlan.ertek ? ingatlan.ertek.nev : "" });
+
+        // a „Hely” az időpont fajtájához igazodik (online: link, hívás: nem kell)
+        const tipusValt = () => {
+            const t = tipus();
+            $("#cmHelyL").textContent = Crm.t(t === "online" ? "evLink" : "crmPlace");
+            $("#cmHely").placeholder = t === "online" ? "https://meet.google.com/…" : Crm.t(t === "megtekintes" ? "crmPlacePh" : "wkPlacePh");
+            $("[data-hely]").hidden = t === "hivas";
+        };
+        $$('input[name="cmTipus"]').forEach(r => r.onchange = tipusValt);
+        tipusValt();
+
+        // Napok: a következő nyolc nap + dátumválasztó; órák: 8–20 félóránként, a foglalt jelölve
+        let foglalt = [];
+        const orak = () => {
+            const ma = nap === Crm.ymd(new Date()), mostPerc = new Date().getHours() * 60 + new Date().getMinutes();
+            const hossz = Number($("#cmHossz").value) || 30;
+            const idok = [];
+            for (let p = 8 * 60; p <= 20 * 60; p += 30) idok.push(p);
+            const f = p => foglalt.find(x => x.a < p + hossz && x.b > p);
+            const sz = p => `${String(Math.floor(p / 60)).padStart(2, "0")}:${String(p % 60).padStart(2, "0")}`;
+            $("#cmOrak").innerHTML = idok.map(p => { const x = f(p); return `<button type="button" class="wkOra ${sz(p) === ora ? "active" : ""} ${x ? "foglalt" : ""}" data-ora="${sz(p)}" ${ma && p < mostPerc ? "disabled" : ""} ${x ? `title="${esc(Crm.t("wkBusy", { mi: x.mi }))}"` : ""} aria-pressed="${sz(p) === ora}">${sz(p)}</button>`; }).join("")
+                + `<label class="wkOraMas ${ora && !idok.some(p => sz(p) === ora) ? "active" : ""}"><span class="visually-hidden">${Crm.t("wkOtherTime")}</span><input type="time" value="${esc(ora)}" step="300"></label>`;
+            $$("[data-ora]").forEach(b => b.onclick = () => { ora = b.dataset.ora; $("#cmUtk").hidden = true; orak(); });
+            $(".wkOraMas input").onchange = e => { ora = e.target.value; orak(); };
+        };
+        const foglaltak = () => {
+            const kinek = felelos();
+            Crm.api("/megtekintesek?" + new URLSearchParams({ tol: nap, ig: nap, ...(Crm.vezeto && kinek ? { felelos: kinek } : {}) })).then(L => {
+                foglalt = L.filter(x => x.statusz === "tervezett" && x.id !== m.id).map(x => { const d = Crm.helyi(x.kezdet), p = d.getHours() * 60 + d.getMinutes(); return { a: p, b: p + (x.hossz_perc || 30), mi: [x.ugyfel_nev, x.ingatlan_cim].filter(Boolean).join(", ") }; });
+                orak();
+            }).catch(() => { });
+        };
+        const napok = () => {
+            const L = [...Array(8)].map((_, n) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d; });
+            const benne = L.some(d => Crm.ymd(d) === nap);
+            $("#cmNapok").innerHTML = L.map(d => `<button type="button" class="wkNap ${Crm.ymd(d) === nap ? "active" : ""}" data-nap="${Crm.ymd(d)}" aria-pressed="${Crm.ymd(d) === nap}"><small>${esc(Crm.napKul(d) < 2 ? Crm.napNev(d) : d.toLocaleDateString(Utils.locale(), { weekday: "short" }))}</small><b>${d.getDate()}</b></button>`).join("")
+                + `<label class="wkNap mas ${benne ? "" : "active"}"><small>${benne ? Crm.t("wkOtherDay") : esc(Crm.helyi(nap + "T12:00").toLocaleDateString(Utils.locale(), { month: "short" }))}</small><b>${benne ? `<i class="fa-regular fa-calendar" aria-hidden="true"></i>` : Crm.helyi(nap + "T12:00").getDate()}</b><input type="date" value="${nap}" aria-label="${esc(Crm.t("wkOtherDay"))}"></label>`;
+            $$("[data-nap]").forEach(b => b.onclick = () => { nap = b.dataset.nap; napok(); foglaltak(); });
+            const mas = $(".wkNap.mas input");
+            mas.onchange = () => { if (mas.value) { nap = mas.value; napok(); foglaltak(); } };
+            mas.onclick = () => { try { mas.showPicker(); } catch (e) { /* régi böngésző: a mező maga */ } };
+        };
+        napok(); orak(); foglaltak();
+        $("#cmHossz").onchange = orak;
+        if ($("#cmFelelos")) $("#cmFelelos").onchange = foglaltak;
+
+        let mindenkepp = false;
+        const kuld = () => {
+            const hiba = $("#wkHiba");
+            hiba.hidden = true;
+            const gond = (kulcs, el) => { hiba.textContent = Crm.t(kulcs); hiba.hidden = false; if (el) el.scrollIntoView({ block: "center" }); };
+            if (!ugyfel.ertek) { ugyfel.hibas(); return gond("crmErr_contact_required"); }
+            if (!ora) return gond("wkPickTime", $("#cmOrak"));
+            $("#wkMent").disabled = true;
+            Crm.api(uj ? "/megtekintesek" : `/megtekintesek/${m.id}`, { method: uj ? "POST" : "PUT", body: { tipus: tipus(), ugyfel_id: ugyfel.ertek.id, ingatlan_id: ingatlan.ertek ? ingatlan.ertek.id : null, kezdet: `${nap}T${ora}`,
+                hossz_perc: $("#cmHossz").value, felelos_id: felelos(), hely: $("#cmHely").value, megjegyzes: $("#cmMegj").value, mindenkepp } })
+                .then(() => { a.modal.hide(); Crm.jelez(Crm.t("wkBooked", { mikor: Crm.mikor(`${nap}T${ora}`) })); kesz(); })
+                .catch(err => {
+                    $("#wkMent").disabled = false;
+                    if (err.message === "overlap" && err.adat && err.adat.utkozes) {
+                        const u = $("#cmUtk");
+                        u.innerHTML = `<span>${Crm.t("crmOverlap", { ido: esc(err.adat.utkozes.ido), cim: esc(err.adat.utkozes.cim || "") })}</span> <button type="button" class="btn btn-sm btn-outline-secondary">${Crm.t("crmSaveAnyway")}</button>`;
+                        u.hidden = false;
+                        u.scrollIntoView({ block: "center" });
+                        u.querySelector("button").onclick = () => { mindenkepp = true; kuld(); };
+                        return;
+                    }
+                    hiba.textContent = Crm.hiba(err); hiba.hidden = false;
+                });
+        };
+        const tor = $("#cmTorol");
+        if (tor) tor.onclick = () => { a.modal.hide(); Crm.kerdez(Crm.t("crmDeleteViewing"), { ok: Crm.t("crmDelete"), veszely: true }).then(ok => { if (ok) Crm.api(`/megtekintesek/${m.id}`, { method: "DELETE" }).then(kesz).catch(Crm.baj); }); };
     }
 
-    // Megtekintés megnyitása: részletek + eredmény rögzítése (eredmeny = rögtön az eredmény)
-    static megtNyit(id, eredmeny, utana) {
-        const { tartalom, modal } = Svc.modal("crmMegtN", "");
-        const esc = Crm.esc;
-        tartalom.innerHTML = `<div class="modal-body text-center py-4"><span class="spinner-border spinner-border-sm text-primary" role="status"></span></div>`;
-        modal.show();
+    // Egy időpont: részletek, és utána hogy sikerült
+    static megtNyit(id, utana) {
+        const kesz = () => { if (utana) utana(); else Crm.frissit(); };
         Crm.api(`/megtekintesek?id=${encodeURIComponent(id)}`).then(L => {
             const m = L.find(x => String(x.id) === String(id));
             if (!m) throw new Error("not_found");
-            const kesz = m.statusz !== "tervezett";
-            tartalom.innerHTML = `
-                <div class="modal-header">
-                    <h5 class="modal-title"><i class="${m.statusz === "tervezett" ? Crm.tipusIkon(m.tipus) : Crm.megtIkon(m.statusz)}" aria-hidden="true"></i> ${Crm.t("evT_" + (m.tipus || "megtekintes"))} – ${Crm.hatarido(m.kezdet)}</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${esc(Crm.t("crmClose"))}"></button>
-                </div>
-                <div class="modal-body">
-                    <dl class="crmDl small">
-                        <dt>${Crm.t("crmForContact")}</dt><dd><a href="#" data-ugyfel="${m.ugyfel_id}">${esc(m.ugyfel_nev || "")}</a>${m.ugyfel_telefon ? ` · <a href="tel:${esc(m.ugyfel_telefon)}">${esc(m.ugyfel_telefon)}</a>` : ""}</dd>
-                        ${m.ingatlan_id ? `<dt>${Crm.t("crmProperty")}</dt><dd><a href="#listing/${m.ingatlan_id}">${esc(m.ingatlan_cim || "#" + m.ingatlan_id)}</a></dd>` : ""}
-                        <dt>${Crm.t("crmWhen")}</dt><dd>${Crm.hatarido(m.kezdet)} · ${m.hossz_perc} ${Crm.t("crmMinutes")}</dd>
-                        ${m.felelos_nev ? `<dt>${Crm.t("crmWhoGoes")}</dt><dd>${esc(m.felelos_nev)}</dd>` : ""}
-                        ${m.hely ? `<dt>${Crm.t("crmPlace")}</dt><dd>${esc(m.hely)} · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(m.hely)}" target="_blank" rel="noopener">${Crm.t("crmMap")}</a></dd>` : ""}
-                        ${m.megjegyzes ? `<dt>${Crm.t("crmNotes")}</dt><dd>${esc(m.megjegyzes)}</dd>` : ""}
-                        <dt>${Crm.t("crmStatus")}</dt><dd>${Crm.t("crmVSt_" + m.statusz)}${m.erdeklodes ? ` · ${Crm.t("crmInt_" + m.erdeklodes)}` : ""}</dd>
-                        ${m.visszajelzes ? `<dt>${Crm.t("crmFeedback")}</dt><dd>${esc(m.visszajelzes)}</dd>` : ""}
-                    </dl>
-                    <div class="crmResult" id="cnEredmeny" ${eredmeny || !kesz ? "" : "hidden"}>
-                        <h6 class="mb-2">${Crm.t("crmHowWasIt")}</h6>
-                        <div class="d-flex flex-wrap gap-2 mb-2" role="radiogroup" aria-label="${esc(Crm.t("crmStatus"))}">
-                            ${["megtortent", "elmaradt", "lemondva"].map((x, n) => `
-                                <input type="radio" class="btn-check" name="cnSt" id="cnSt_${x}" value="${x}" ${(kesz ? m.statusz === x : n === 0) ? "checked" : ""}>
-                                <label class="btn btn-sm btn-outline-secondary" for="cnSt_${x}">${Crm.t("crmVSt_" + x)}</label>`).join("")}
-                        </div>
-                        <div id="cnErdBox" class="mb-2">
-                            <span class="small d-block mb-1">${Crm.t("crmInterest")}</span>
-                            <div class="d-flex flex-wrap gap-2" role="radiogroup" aria-label="${esc(Crm.t("crmInterest"))}">
-                                ${["nagyon", "talan", "nem"].map(x => `
-                                    <input type="radio" class="btn-check" name="cnErd" id="cnErd_${x}" value="${x}" ${m.erdeklodes === x ? "checked" : ""}>
-                                    <label class="btn btn-sm btn-outline-secondary" for="cnErd_${x}">${Crm.t("crmInt_" + x)}</label>`).join("")}
-                            </div>
-                        </div>
-                        <label class="form-label small mb-1" for="cnVissza">${Crm.t("crmFeedback")}</label>
-                        <textarea class="form-control" id="cnVissza" rows="2" maxlength="2000" placeholder="${esc(Crm.t("crmFeedbackPh"))}">${esc(m.visszajelzes)}</textarea>
-                        <div class="form-check mt-2">
-                            <input class="form-check-input" type="checkbox" id="cnKov" ${kesz ? "" : "checked"}>
-                            <label class="form-check-label small" for="cnKov">${Crm.t("crmFollowUpIn2")}</label>
-                        </div>
+            Crm.jegyez([{ id: m.ugyfel_id, nev: m.ugyfel_nev, telefon: m.ugyfel_telefon, szerepek: m.ugyfel_szerepek }]);
+            const esc = Crm.esc, megt = m.tipus === "megtekintes", lezart = m.statusz !== "tervezett";
+            const eredmenyek = megt
+                ? [["megtortent|nagyon", "wkR_nagyon", "fa-regular fa-face-smile"], ["megtortent|talan", "wkR_talan", "fa-regular fa-face-meh"], ["megtortent|nem", "wkR_nem", "fa-regular fa-face-frown"], ["elmaradt|", "crmVSt_elmaradt", "fa-solid fa-user-xmark"], ["lemondva|", "crmVSt_lemondva", "fa-solid fa-ban"]]
+                : [["megtortent|", "wkR_megvolt", "fa-solid fa-check"], ["elmaradt|", "crmVSt_elmaradt", "fa-solid fa-user-xmark"], ["lemondva|", "crmVSt_lemondva", "fa-solid fa-ban"]];
+            const mostani = lezart ? `${m.statusz}|${m.erdeklodes || ""}` : "";
+            const mutatEredmeny = lezart || m.elmult;
+            const a = Crm.ablak("crmMegtN", {
+                cim: `<i class="${Crm.tipusIkon(m.tipus)}" aria-hidden="true"></i> ${Crm.t("evT_" + m.tipus)}`,
+                test: `
+                    <p class="wkNagyIdo">${esc(Crm.mikor(m.kezdet))}<small>${m.hossz_perc} ${Crm.t("crmMinutes")}${m.felelos_nev ? `, ${esc(m.felelos_nev)}` : ""}</small></p>
+                    <div class="wkReszlet">
+                        <div>${Crm.avatar(m.ugyfel_nev)}<span><a ${Crm.link("ugyfel", m.ugyfel_id)}><b>${esc(m.ugyfel_nev)}</b></a>${m.ugyfel_telefon ? `<small>${esc(m.ugyfel_telefon)}</small>` : ""}</span><span class="wkIkSor">${Crm.gyorsGombok({ id: m.ugyfel_id, nev: m.ugyfel_nev, telefon: m.ugyfel_telefon }, { rogzit: false })}</span></div>
+                        ${m.ingatlan_id ? `<div>${Crm.ingKep({ tipus: m.ingatlan_tipus, kulso_kepek: m.kulso_kepek, kep_id: m.kep_id }, "wkKep kicsi")}<span><a ${Crm.link("ingatlan", m.ingatlan_id)}><b>${esc(m.ingatlan_cim || "IP-" + m.ingatlan_id)}</b></a><small>IP-${m.ingatlan_id}${m.ingatlan_ar ? `, ${esc(Utils.eur(m.ingatlan_ar))}` : ""}</small></span></div>` : ""}
+                        ${m.hely ? `<div><i class="fa-solid ${/^https?:/i.test(m.hely) ? "fa-link" : "fa-location-dot"} wkRIk" aria-hidden="true"></i><span>${/^https?:/i.test(m.hely) ? `<a href="${esc(m.hely)}" target="_blank" rel="noopener">${esc(m.hely)}</a>` : `${esc(m.hely)} <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(m.hely)}" target="_blank" rel="noopener" class="wkSzovegGomb">${Crm.t("crmMap")}</a>`}</span></div>` : ""}
+                        ${m.megjegyzes ? `<div><i class="fa-regular fa-note-sticky wkRIk" aria-hidden="true"></i><span class="wkTobbSor">${esc(m.megjegyzes)}</span></div>` : ""}
                     </div>
-                </div>
-                <div class="modal-footer">
-                    ${m.statusz === "tervezett" ? `<button type="button" class="btn btn-outline-secondary me-auto" id="cnSzerk"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${Crm.t("crmEdit")}</button>` : ""}
-                    ${kesz && !eredmeny ? `<button type="button" class="btn btn-outline-secondary" id="cnMod">${Crm.t("crmChangeResult")}</button>` : ""}
-                    <button type="button" class="btn btn-primary" id="cnMent" ${eredmeny || !kesz ? "" : "hidden"}>${Crm.t("crmSaveResult")}</button>
-                </div>`;
-            const $ = q => tartalom.querySelector(q);
-            const erdLatszik = () => { $("#cnErdBox").hidden = (tartalom.querySelector("input[name=cnSt]:checked") || {}).value !== "megtortent"; };
-            tartalom.querySelectorAll("input[name=cnSt]").forEach(r => r.onchange = erdLatszik);
-            erdLatszik();
-            tartalom.querySelectorAll("[data-ugyfel]").forEach(a => a.onclick = e => { e.preventDefault(); modal.hide(); Crm.ugyfelNyit(m.ugyfel_id); });
-            const sz = $("#cnSzerk");
-            if (sz) sz.onclick = () => { modal.hide(); Crm.megtSzerk(m, utana); };
-            const mod = $("#cnMod");
-            if (mod) mod.onclick = () => { $("#cnEredmeny").hidden = false; $("#cnMent").hidden = false; mod.hidden = true; };
-            $("#cnMent").onclick = () => {
-                const statusz = (tartalom.querySelector("input[name=cnSt]:checked") || {}).value || "megtortent";
-                const erd = (tartalom.querySelector("input[name=cnErd]:checked") || {}).value || null;
-                $("#cnMent").disabled = true;
-                const lepesek = [Crm.api(`/megtekintesek/${m.id}/eredmeny`, { method: "POST", body: { statusz, erdeklodes: erd, visszajelzes: $("#cnVissza").value } })];
-                if ($("#cnKov").checked && m.ugyfel_id) {
-                    const d = new Date(Date.now() + 2 * 86400000); d.setHours(10, 0, 0, 0);
-                    lepesek.push(Crm.api("/feladatok", { method: "POST", body: { cim: Crm.t("crmFollowUpTitle", { nev: m.ugyfel_nev || "" }), hatarido: new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16), ugyfel_id: m.ugyfel_id, felelos_id: m.felelos_id || Crm.en } }));
+                    <div class="wkEredm" ${mutatEredmeny ? "" : "hidden"}>
+                        <span class="wkMezoCim">${Crm.t("crmHowWasIt")}</span>
+                        ${Crm.gombok("cnE", eredmenyek.map(([k, c, i]) => [k, Crm.t(c), i]), mostani, "tip")}
+                        <textarea class="form-control mt-2" id="cnVissza" rows="2" maxlength="2000" placeholder="${esc(Crm.t("crmFeedbackPh"))}" aria-label="${esc(Crm.t("crmFeedback"))}">${esc(m.visszajelzes)}</textarea>
+                        <div class="wkUjra"><span class="wkMezoCim">${Crm.t("wkLogNext")}</span>${Crm.gombok("cnMik", [["", Crm.t("wkF_none")], ["1", Crm.t("wkF_1")], ["2", Crm.t("wkF_2")], ["7", Crm.t("wkF_7")]], lezart ? "" : "2", "kis")}</div>
+                        ${Crm.hibaSor()}
+                    </div>`,
+                lab: `${!lezart ? `<button type="button" class="btn btn-link me-auto" data-szerk><i class="fa-solid fa-pen" aria-hidden="true"></i> ${Crm.t("crmEdit")}</button>` : ""}
+                      ${mutatEredmeny ? "" : `<button type="button" class="btn btn-outline-primary" data-eredmeny>${Crm.t("crmRecordResult")}</button>`}
+                      <button type="submit" class="btn btn-primary" id="wkMent" ${mutatEredmeny ? "" : "hidden"}>${Crm.t("crmSave")}</button>`,
+                form: () => {
+                    const v = (a.$$('input[name="cnE"]').find(x => x.checked) || {}).value;
+                    if (!v) { a.$("#wkHiba").textContent = Crm.t("wkPickResult"); a.$("#wkHiba").hidden = false; return; }
+                    const [statusz, erd] = v.split("|");
+                    const mik = (a.$$('input[name="cnMik"]').find(x => x.checked) || {}).value;
+                    a.$("#wkMent").disabled = true;
+                    Crm.api(`/megtekintesek/${m.id}/eredmeny`, { method: "POST", body: { statusz, erdeklodes: erd || null, visszajelzes: a.$("#cnVissza").value } })
+                        .then(() => {
+                            if (!mik || !m.ugyfel_id) return null;
+                            const d = new Date(Date.now() + Number(mik) * 86400000);
+                            return Crm.api("/feladatok", { method: "POST", body: { cim: Crm.t("crmFollowUpTitle", { nev: m.ugyfel_nev || "" }), hatarido: `${Crm.ymd(d)}T10:00`, ugyfel_id: m.ugyfel_id, felelos_id: m.felelos_id || Crm.en } });
+                        })
+                        .then(() => { a.modal.hide(); Crm.jelez(Crm.t("crmResultSaved")); kesz(); })
+                        .catch(err => { a.$("#wkMent").disabled = false; Crm.baj(err); });
                 }
-                Promise.all(lepesek).then(() => { modal.hide(); Crm.jelez(Crm.t("crmResultSaved")); if (utana) utana(); Crm.frissit(); })
-                    .catch(err => { $("#cnMent").disabled = false; alert(Crm.hiba(err)); });
-            };
-        }).catch(e => { tartalom.innerHTML = `<div class="modal-body"><div class="alert alert-danger mb-0">${Crm.hiba(e)}</div></div>`; });
-    }
-
-    // ===================== INGATLANOK =====================
-
-    static ingatlanok(body) {
-        const f = Crm.iSzuro;
-        Crm.betolt(body);
-        const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
-        Crm.api("/ingatlanok?" + qs).then(L => {
-            const esc = Crm.esc;
-            body.innerHTML = `
-                <div class="crmFilters">
-                    <input type="search" class="form-control form-control-sm" id="crmIQ" placeholder="${esc(Crm.t("crmPropSearch"))}" value="${esc(f.q)}" aria-label="${esc(Crm.t("crmPropSearch"))}">
-                    <select class="form-select form-select-sm" id="crmISt" aria-label="${esc(Crm.t("crmStatus"))}">
-                        <option value="aktiv" ${f.statusz === "aktiv" ? "selected" : ""}>${Crm.t("crmPropActive")}</option>
-                        <option value="eladva" ${f.statusz === "eladva" ? "selected" : ""}>${Crm.t("crmPropSold")}</option>
-                        <option value="" ${!f.statusz ? "selected" : ""}>${Crm.t("crmPropAll")}</option>
-                    </select>
-                </div>
-                ${L.length ? `
-                <div class="crmPropGrid">
-                    ${L.map(i => {
-                        const kep = Utils.photoUrl(i);
-                        return `
-                        <article class="crmPropCard" data-ingatlan="${i.id}" tabindex="0" role="button" aria-label="${esc(i.cim || Types.label(i.tipus))}">
-                            <div class="crmPropCardImg">${kep ? `<img src="${esc(kep)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : `<i class="${Types.get(i.tipus).icon}" aria-hidden="true"></i>`}
-                                ${i.eladva ? `<span class="badge text-bg-danger">${Crm.t("crmPropSoldBadge")}</span>` : ""}</div>
-                            <div class="p-2">
-                                <b class="d-block text-truncate">${esc(i.cim || Types.label(i.tipus))}</b>
-                                <div class="small text-body-secondary text-truncate">${i.ar ? esc(Utils.eur(i.ar)) : "–"}${i.nm ? ` · ${esc(Utils.nm(i.nm))}` : ""}${i.kerulet ? ` · ${esc(i.kerulet)}` : ""}</div>
-                                <div class="crmPropStats">
-                                    <span title="${esc(Crm.t("crmInterested"))}"><i class="fa-solid fa-user-group" aria-hidden="true"></i> ${i.erdeklodok}</span>
-                                    <span title="${esc(Crm.t("crmViewed"))}"><i class="fa-solid fa-door-open" aria-hidden="true"></i> ${i.megtekintve}</span>
-                                    <span title="${esc(Crm.t("crmOffers"))}"><i class="fa-solid fa-file-signature" aria-hidden="true"></i> ${i.ajanlatok}</span>
-                                </div>
-                                <div class="small text-truncate">${i.tulajdonos ? `<i class="fa-solid fa-key" aria-hidden="true"></i> ${esc(i.tulajdonos)}` : `<span class="text-body-secondary">${Crm.t("crmNoOwnerContact")}</span>`}</div>
-                                <div class="small ${i.kov_megtekintes ? "text-primary fw-semibold" : "text-body-secondary"}"><i class="fa-regular fa-calendar" aria-hidden="true"></i> ${i.kov_megtekintes ? Crm.hatarido(i.kov_megtekintes) : Crm.t("crmNoNextViewing")}</div>
-                                ${i.ugynok_nev ? `<div class="small text-body-secondary text-truncate"><i class="fa-solid fa-id-badge" aria-hidden="true"></i> ${esc(i.ugynok_nev)}</div>` : ""}
-                            </div>
-                        </article>`;
-                    }).join("")}
-                </div>` : `<div class="emptyState"><i class="fa-solid fa-house"></i><h5>${Crm.t("crmNoProps")}</h5><p>${Crm.t(Crm.ter ? "crmNoPropsHint" : "crmNoPropsHintAdmin")}</p></div>`}`;
-            let t = null;
-            body.querySelector("#crmIQ").oninput = e => { clearTimeout(t); t = setTimeout(() => { f.q = e.target.value; Crm.ingatlanok(body); }, 350); };
-            body.querySelector("#crmISt").onchange = e => { f.statusz = e.target.value; Crm.ingatlanok(body); };
-            body.querySelectorAll("[data-ingatlan]").forEach(k => {
-                k.onclick = () => Crm.ingatlanNyit(k.dataset.ingatlan);
-                k.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); Crm.ingatlanNyit(k.dataset.ingatlan); } };
             });
-        }).catch(e => { body.innerHTML = `<div class="alert alert-danger">${Crm.hiba(e)}</div>`; });
+            Crm.kot(a.tartalom, () => { });
+            const sz = a.$("[data-szerk]");
+            if (sz) sz.onclick = () => { a.modal.hide(); Crm.megtSzerk(m, utana); };
+            const er = a.$("[data-eredmeny]");
+            if (er) er.onclick = () => { a.$(".wkEredm").hidden = false; a.$("#wkMent").hidden = false; er.hidden = true; };
+        }).catch(Crm.baj);
     }
 
-    // Egy ingatlan: tulajdonos, érdeklődők (állapottal), megtekintések
-    // Egy ingatlan „ügye”: az eladó, a vevők fázisok szerint (új érdeklődő → ajánlottam →
-    // megnézte → ajánlatot tett), a megtekintések és az ajánlatok – egy helyen
-    static VEVO_FAZIS = ["uj", "kuldve", "megtekintes", "ajanlat"];
+    // ===================== AJÁNLÁS: ingatlan elküldése egy vevőnek =====================
+    // Kész szöveg (magyarul / románul / angolul), egy koppintással WhatsAppon vagy e-mailben;
+    // utána az ingatlannál „elküldve” lesz, és az idővonalra kerül.
 
-    static ingatlanNyit(id, cel) {
-        if (!cel && Crm.lapHash) { location.hash = Crm.lapHash("ingatlan", id); return; }
-        const { tartalom, modal } = cel ? { tartalom: cel, modal: Crm.LAP_MODAL } : Svc.modal("crmIng", "modal-xl");
-        tartalom.innerHTML = `<div class="modal-body text-center py-5"><span class="spinner-border text-primary" role="status"></span></div>`;
-        modal.show();
-        const rajzol = () => Crm.api(`/ingatlanok/${id}`).then(d => {
-            const esc = Crm.esc;
-            const i = d.ingatlan;
-            const tulaj = d.ugyfelek.filter(u => u.szerep === "tulajdonos");
-            const erd = d.ugyfelek.filter(u => u.szerep !== "tulajdonos");
-            const elvetve = erd.filter(u => u.kapcs_allapot === "elvetve");
-            const kep = Utils.photoUrl(i);
-            const most = Date.now() - 3 * 3600000;
-            const tervezett = d.megtekintesek.filter(m => m.statusz === "tervezett" && Crm.helyi(m.kezdet).getTime() >= most);
-            const korabbi = d.megtekintesek.filter(m => !tervezett.includes(m));
-            const nyitottAj = (d.ajanlatok || []).filter(a => ["uj", "megnezve", "ellenajanlat"].includes(a.statusz));
-            const legjobb = nyitottAj.sort((x, y) => y.osszeg - x.osszeg)[0];
-
-            const vevoKartya = u => `
-                <div class="propBuyer ${u.kapcs_allapot === "elvetve" ? "off" : ""}">
-                    <a href="#" data-ugyfel="${u.id}" class="fw-semibold d-block propBuyerNev">${esc(u.nev)}</a>
-                    <div class="mb-1">${Crm.allapotBadge(u.allapot)}</div>
-                    <div class="small text-body-secondary">
-                        ${u.telefon ? `<a href="tel:${esc(u.telefon)}"><i class="fa-solid fa-phone" aria-hidden="true"></i> ${esc(u.telefon)}</a>` : ""}
-                        ${u.utolso_megt ? `<div><i class="fa-regular fa-calendar-check" aria-hidden="true"></i> ${Crm.t("crmLastViewing")}: ${Crm.hatarido(u.utolso_megt)}</div>` : ""}
-                        ${Crm.vezeto && u.felelos_nev ? `<div><i class="fa-regular fa-user" aria-hidden="true"></i> ${esc(u.felelos_nev)}</div>` : ""}
-                    </div>
-                    <div class="d-flex gap-1 mt-2 propBuyerAct">
-                        <select class="form-select form-select-sm crmKapcsSel" data-kapcsu="${u.id}" aria-label="${esc(Crm.t("crmWhereStands"))}">
-                            ${Crm.VEVO_FAZIS.concat(["elvetve"]).map(k => `<option value="${k}" ${u.kapcs_allapot === k ? "selected" : ""}>${Crm.t("propCol_" + k)}</option>`).join("")}
-                        </select>
-                        <button type="button" class="btn btn-sm btn-outline-primary" data-megtu="${u.id}" data-nev="${esc(u.nev)}" title="${esc(Crm.t("crmNewViewing"))}" aria-label="${esc(Crm.t("crmNewViewing"))}"><i class="fa-regular fa-calendar-plus" aria-hidden="true"></i></button>
-                    </div>
-                </div>`;
-
-            tartalom.innerHTML = `
-                <div class="modal-header propHead">
-                    <div class="d-flex align-items-center gap-3 min-w-0 flex-fill">
-                        <a class="propHeadImg" href="#listing/${i.id}">${kep ? `<img src="${esc(kep)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : `<i class="${Types.get(i.tipus).icon}" aria-hidden="true"></i>`}</a>
-                        <div class="min-w-0">
-                            <h5 class="modal-title text-truncate">${esc(i.cim || Types.label(i.tipus))}</h5>
-                            <div class="small text-body-secondary">
-                                <b class="propCode">IP-${i.id}</b>${i.iroda_ref ? ` · ${esc(i.iroda_ref)}` : ""} · ${i.ar ? esc(Utils.eur(i.ar)) : "–"}${i.nm ? ` · ${esc(Utils.nm(i.nm))}` : ""}${i.szobak ? ` · ${i.szobak} ${Crm.t("crmRooms")}` : ""}
-                                ${i.ugynok_nev ? ` · <i class="fa-regular fa-user" aria-hidden="true"></i> ${esc(i.ugynok_nev)}` : ""}
-                            </div>
-                        </div>
-                    </div>
-                    <div class="d-flex flex-wrap gap-2">
-                        <a class="btn btn-sm btn-outline-secondary" href="#listing/${i.id}"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> ${Crm.t("crmOpenListing")}</a>
-                        <button type="button" class="btn btn-sm btn-primary" id="ciMegt"><i class="fa-regular fa-calendar-plus" aria-hidden="true"></i> ${Crm.t("crmNewViewing")}</button>
-                    </div>
-                    <button type="button" class="btn-close ms-2" data-bs-dismiss="modal" aria-label="${esc(Crm.t("crmClose"))}"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="propStats">
-                        <div><b>${erd.length - elvetve.length}</b><span>${Crm.t("propStatBuyers")}</span></div>
-                        <div><b>${d.megtekintesek.filter(m => m.statusz === "megtortent").length}</b><span>${Crm.t("propStatViewed")}</span></div>
-                        <div><b>${tervezett.length}</b><span>${Crm.t("propStatPlanned")}</span></div>
-                        <div><b>${legjobb ? esc(Crm.penz(legjobb.osszeg, legjobb.penznem)) : "–"}</b><span>${Crm.t("propStatBestOffer")}</span></div>
-                    </div>
-
-                    <div class="row g-4">
-                        <div class="col-lg-4">
-                            <div class="crmCard propSellerCard">
-                                <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <h6 class="mb-0"><i class="fa-solid fa-key" aria-hidden="true"></i> ${Crm.t("propSeller")}</h6>
-                                    <button type="button" class="btn btn-sm btn-link p-0" id="ciTulaj">${Crm.t(tulaj.length ? "propSellerChange" : "propSellerAdd")}</button>
-                                </div>
-                                ${tulaj.length ? tulaj.map(u => `
-                                    <div class="propPerson">
-                                        <span class="crmAvatar" aria-hidden="true">${esc((u.nev || "?").trim().split(/\s+/).map(x => x[0]).slice(0, 2).join("").toUpperCase())}</span>
-                                        <div class="min-w-0">
-                                            <a href="#" data-ugyfel="${u.id}" class="fw-semibold d-block text-truncate">${esc(u.nev)}</a>
-                                            <div class="small">${u.telefon ? `<a href="tel:${esc(u.telefon)}"><i class="fa-solid fa-phone" aria-hidden="true"></i> ${esc(u.telefon)}</a>` : ""}</div>
-                                            <div class="small text-body-secondary">${Crm.t("crmOwnSt_" + (u.kapcs_allapot || "uj"))}</div>
-                                        </div>
-                                    </div>
-                                    ${Crm.eladoOsszegzes(u)}`).join("") : `<p class="small text-body-secondary mb-0">${Crm.t("propSellerNone")}</p>`}
-                            </div>
-                            <div id="ciKereso" class="crmCard" hidden>
-                                <h6 id="ciKeresoCim"></h6>
-                                <input class="form-control form-control-sm" id="ciQ" list="ciUgyfelL" autocomplete="off" placeholder="${esc(Crm.t("crmPickContact"))}" aria-label="${esc(Crm.t("crmPickContact"))}">
-                                <datalist id="ciUgyfelL"></datalist>
-                                <div class="d-flex gap-2 mt-2"><button type="button" class="btn btn-sm btn-primary" id="ciHozzaad">${Crm.t("crmAdd")}</button>
-                                    <button type="button" class="btn btn-sm btn-link" id="ciUjUgyfel">${Crm.t("crmNewContact")}</button></div>
-                            </div>
-                            <div class="crmCard">
-                                <h6><i class="fa-regular fa-calendar" aria-hidden="true"></i> ${Crm.t("crmViewings")}</h6>
-                                <div class="small fw-semibold text-body-secondary mb-1">${Crm.t("crmViewPlanned")} (${tervezett.length})</div>
-                                ${tervezett.length ? `<div class="list-group list-group-flush mb-2">${tervezett.map(m => Crm.megtSor(m, "ingatlan")).join("")}</div>` : `<p class="small text-body-secondary">${Crm.t("crmNoViewings")}</p>`}
-                                ${korabbi.length ? `<details><summary class="small text-body-secondary">${Crm.t("crmViewPast")} (${korabbi.length})</summary><div class="list-group list-group-flush">${korabbi.map(m => Crm.megtSor(m, "ingatlan")).join("")}</div></details>` : ""}
-                            </div>
-                            ${(d.ajanlatok || []).length ? `
-                            <div class="crmCard">
-                                <h6><i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i> ${Crm.t("ofOffers")}</h6>
-                                ${d.ajanlatok.map(a => `
-                                    <div class="d-flex justify-content-between gap-2 small border-top pt-1 mt-1">
-                                        <span class="text-truncate">${a.crm_ugyfel_id ? `<a href="#" data-ugyfel="${a.crm_ugyfel_id}">${esc(a.nev || "")}</a>` : esc(a.nev || "")}</span>
-                                        <span class="text-nowrap"><b>${esc(Crm.penz(a.osszeg, a.penznem))}</b> ${Crm.ajanlatBadge(a.statusz)}</span>
-                                    </div>`).join("")}
-                            </div>` : ""}
-                        </div>
-
-                        <div class="col-lg-8">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <h6 class="mb-0"><i class="fa-solid fa-user-group" aria-hidden="true"></i> ${Crm.t("propBuyers")} <span class="badge text-bg-light">${erd.length - elvetve.length}</span></h6>
-                                <button type="button" class="btn btn-sm btn-outline-primary" id="ciErd"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> ${Crm.t("crmAddInterested")}</button>
-                            </div>
-                            <div class="propPipe">
-                                ${Crm.VEVO_FAZIS.map(k => {
-                                    const L = erd.filter(u => (u.kapcs_allapot || "uj") === k);
-                                    return `
-                                    <div class="propCol pc-${k}">
-                                        <div class="propColHead"><span>${Crm.t("propCol_" + k)}</span><b>${L.length}</b></div>
-                                        ${L.length ? L.map(vevoKartya).join("") : `<div class="propColEmpty">–</div>`}
-                                    </div>`;
-                                }).join("")}
-                            </div>
-                            ${elvetve.length ? `<details class="mt-2"><summary class="small text-body-secondary">${Crm.t("propCol_elvetve")} (${elvetve.length})</summary><div class="propOff">${elvetve.map(vevoKartya).join("")}</div></details>` : ""}
-                            <p class="small text-body-secondary mt-2 mb-0"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${Crm.t("propPipeHelp")}</p>
-                        </div>
-                    </div>
-                </div>`;
-            const $ = q => tartalom.querySelector(q);
-            const nyit = fn => { modal.hide(); fn(); };
-            tartalom.querySelectorAll("[data-ugyfel]").forEach(a => a.onclick = e => { e.preventDefault(); nyit(() => Crm.ugyfelNyit(a.dataset.ugyfel)); });
-            tartalom.querySelectorAll("[data-megt]").forEach(a => a.onclick = e => { e.preventDefault(); nyit(() => Crm.megtNyit(a.dataset.megt)); });
-            tartalom.querySelectorAll("[data-eredmeny]").forEach(a => a.onclick = e => { e.preventDefault(); nyit(() => Crm.megtNyit(a.dataset.eredmeny, true)); });
-            $("#ciMegt").onclick = () => nyit(() => Crm.megtSzerk({ ingatlan_id: i.id, ingatlan_cim: i.cim, felelos_id: Crm.en }));
-            tartalom.querySelectorAll("[data-megtu]").forEach(b => b.onclick = () => nyit(() => Crm.megtSzerk({ ugyfel_id: Number(b.dataset.megtu), ugyfel_nev: b.dataset.nev, ingatlan_id: i.id, ingatlan_cim: i.cim, felelos_id: Crm.en })));
-            tartalom.querySelectorAll("[data-kapcsu]").forEach(sel => sel.onchange = () =>
-                Crm.api(`/ugyfelek/${sel.dataset.kapcsu}/ingatlan`, { method: "POST", body: { ingatlan_id: i.id, szerep: "erdeklodik", allapot: sel.value } })
-                    .then(() => { Crm.jelez(Crm.t("crmSaved")); rajzol(); }).catch(err => alert(Crm.hiba(err))));
-            // ügyfél hozzáadása vevőként / eladóként
-            let szerep = "erdeklodik";
-            let lista = [];
-            const kereso = sz => {
-                szerep = sz;
-                $("#ciKereso").hidden = false;
-                $("#ciKeresoCim").textContent = Crm.t(sz === "tulajdonos" ? "propSellerAdd" : "crmAddInterested");
-                Crm.api("/ugyfelek?allapot=").then(v => {
-                    lista = v.ugyfelek;
-                    $("#ciUgyfelL").innerHTML = lista.map(u => `<option value="${esc(`${u.nev}${u.telefon ? " · " + u.telefon : ""} [#${u.id}]`)}">`).join("");
-                    $("#ciQ").focus();
-                });
-            };
-            $("#ciErd").onclick = () => kereso("erdeklodik");
-            $("#ciTulaj").onclick = () => kereso("tulajdonos");
-            const kapcsol = uid => Crm.api(`/ugyfelek/${uid}/ingatlan`, { method: "POST", body: { ingatlan_id: i.id, szerep } }).then(() => { Crm.jelez(Crm.t("crmSaved")); rajzol(); });
-            $("#ciHozzaad").onclick = () => {
-                const x = String($("#ciQ").value).match(/\[#(\d+)\]\s*$/);
-                if (!x) { $("#ciQ").classList.add("is-invalid"); return; }
-                kapcsol(Number(x[1])).catch(err => alert(Crm.hiba(err)));
-            };
-            $("#ciUjUgyfel").onclick = () => {
-                modal.hide();
-                Crm.ugyfelSzerk({ szerepek: [szerep === "tulajdonos" ? "elado" : "vevo"], cimkek: [], allapot: "uj", felelos_id: Crm.en, igeny: null, _uj: true }, v =>
-                    Crm.api(`/ugyfelek/${v.id}/ingatlan`, { method: "POST", body: { ingatlan_id: i.id, szerep } }).then(() => Crm.ingatlanNyit(i.id)));
-            };
-        }).catch(e => { tartalom.innerHTML = `<div class="modal-body"><div class="alert alert-danger mb-0">${Crm.hiba(e)}</div></div>`; });
-        rajzol();
-    }
-
-    // ===================== CSAPAT =====================
-
-    static csapat(body) {
-        Crm.betolt(body);
-        Crm.api("/csapat").then(d => {
-            const esc = Crm.esc;
-            const sor = (nev, x, id) => `
-                <tr>
-                    <td class="fw-semibold">${esc(nev)}</td>
-                    ${Crm.NYITOTT.map(a => `<td class="text-center"><button type="button" class="btn btn-link btn-sm p-0" data-csfil="${id ?? "nincs"}" data-csst="${a}">${x.allapotok[a]}</button></td>`).join("")}
-                    <td class="text-center">${x.nyert90}</td>
-                    <td class="text-center">${x.feladat}${x.kesik ? ` <span class="badge text-bg-danger">${x.kesik}</span>` : ""}</td>
-                    <td class="text-center">${x.heti_megt}</td>
-                    <td class="text-center">${x.megtortent30}</td>
-                </tr>`;
-            body.innerHTML = `
-                <div class="table-responsive crmTableWrap">
-                    <table class="table align-middle mb-0 crmTable crmTeam">
-                        <thead><tr>
-                            <th>${Crm.t("crmMember")}</th>
-                            ${Crm.NYITOTT.map(a => `<th class="text-center">${Crm.t("crmSt_" + a)}</th>`).join("")}
-                            <th class="text-center">${Crm.t("crmWon90")}</th><th class="text-center">${Crm.t("crmOpenTasksLate")}</th>
-                            <th class="text-center">${Crm.t("crmViewsThisWeek")}</th><th class="text-center">${Crm.t("crmViews30")}</th>
-                        </tr></thead>
-                        <tbody>
-                            ${d.tagok.map(t => sor(t.nev + (t.id === Crm.en ? ` (${Crm.t("crmMe")})` : ""), t, t.id)).join("")}
-                            ${d.nincs.nyitott_ugyfel || d.nincs.feladat ? sor(Crm.t("crmNoOwner"), d.nincs, null) : ""}
-                        </tbody>
-                    </table>
-                </div>
-                <p class="small text-body-secondary mt-2">${Crm.t("crmTeamHelp")}</p>`;
-            body.querySelectorAll("[data-csfil]").forEach(b => b.onclick = () => {
-                Object.assign(Crm.szuro, { felelos: b.dataset.csfil, allapot: b.dataset.csst, q: "", szerep: "", cimke: "" });
-                Crm.ugyfelNezet = "lista";
-                Crm.nezet = "ugyfelek";
-                Crm.keret();
-            });
-        }).catch(e => { body.innerHTML = `<div class="alert alert-danger">${Crm.hiba(e)}</div>`; });
-    }
-
-    // ===================== AJÁNLATOK (irodának) =====================
-
-    static penz(v, p) {
-        return `${Number(v || 0).toLocaleString(Utils.locale(), { maximumFractionDigits: 0 })} ${p === "RON" ? "lei" : "€"}`;
-    }
-
-    static ajanlatBadge(st) {
-        const szin = { uj: "danger", megnezve: "secondary", elfogadva: "success", elutasitva: "dark", ellenajanlat: "warning", visszavonva: "light" }[st] || "light";
-        return `<span class="badge text-bg-${szin}">${Crm.t("ofSt_" + st)}</span>`;
-    }
-
-    static ajanlatok(body) {
-        const f = Crm.aSzuro;
-        Crm.betolt(body);
-        Promise.all([Crm.api("/ajanlatok?" + new URLSearchParams(f.statusz ? { statusz: f.statusz } : {})), Crm.api("/ingatlanok?statusz=aktiv").catch(() => [])]).then(([L, sajat]) => {
-            const esc = Crm.esc;
-            body.innerHTML = `
-                <div class="crmFilters">
-                    <div class="btn-group btn-group-sm" role="group">
-                        ${[["nyitott", "ofOpen"], ["elfogadva", "ofSt_elfogadva"], ["", "crmAll"]].map(([k, l]) => `<button type="button" class="btn ${f.statusz === k ? "btn-primary" : "btn-outline-secondary"}" data-ast="${k}">${Crm.t(l)}</button>`).join("")}
-                    </div>
-                </div>
-                <p class="small text-body-secondary">${Crm.t("ofAgencyHelp")}</p>
-                ${L.length ? L.map(a => `
-                    <article class="crmOffer st-${esc(a.statusz)}">
-                        <div class="d-flex flex-wrap justify-content-between gap-2">
-                            <div class="min-w-0">
-                                <div class="crmOfferAmount">${esc(Crm.penz(a.osszeg, a.penznem))} ${Crm.ajanlatBadge(a.statusz)}</div>
-                                <div class="small">
-                                    ${a.crm_ugyfel_id ? `<a href="#" data-ugyfel="${a.crm_ugyfel_id}" class="fw-semibold">${esc(a.nev || "")}</a>` : `<b>${esc(a.nev || "")}</b>`}
-                                    ${a.telefon ? ` · <a href="tel:${esc(a.telefon)}">${esc(a.telefon)}</a>` : ""}${a.email ? ` · <a href="mailto:${esc(a.email)}">${esc(a.email)}</a>` : ""}
-                                </div>
-                                <div class="small text-body-secondary">${Crm.idopont(a.created_at)}${a.ervenyes ? ` · ${Crm.t("ofValidUntil")}: ${esc(String(a.ervenyes).slice(0, 10))}` : ""}</div>
-                            </div>
-                            <div class="text-end small">
-                                ${a.ingatlan_id ? `<a href="#" data-ingatlan="${a.ingatlan_id}"><i class="fa-solid fa-house" aria-hidden="true"></i> ${esc(a.ingatlan_cim || "#" + a.ingatlan_id)}</a>
-                                    ${a.ingatlan_ar ? `<div class="text-body-secondary">${Crm.t("ofAsking")}: ${esc(Crm.penz(a.ingatlan_ar, "EUR"))} · ${Math.round((a.osszeg / a.ingatlan_ar - 1) * 100)}%</div>` : ""}` : ""}
-                                ${a.kulso_link ? `<div><span class="badge text-bg-info">${Crm.t("ofExternal")}</span> <a href="${esc(a.kulso_link)}" target="_blank" rel="noopener nofollow">${esc(Crm.domain(a.kulso_link))}</a></div>
-                                    ${a.kulso_adat ? `<div class="text-body-secondary">${esc([a.kulso_adat.cim, a.kulso_adat.ar ? Crm.penz(a.kulso_adat.ar, "EUR") : ""].filter(Boolean).join(" · "))}</div>` : ""}` : ""}
-                                ${!a.ingatlan_id && !a.kulso_link ? Offers.toroltCim(a.kulso_adat) : ""}
-                            </div>
-                        </div>
-                        <div class="crmOfferMeta small mt-2">
-                            ${a.finanszirozas ? `<span><i class="fa-solid fa-wallet" aria-hidden="true"></i> ${Crm.t("ofFin_" + a.finanszirozas)}${a.hitel_elobiralat ? ` (${Crm.t("ofPreApproved")})` : ""}</span>` : ""}
-                            ${a.birtokba ? `<span><i class="fa-solid fa-key" aria-hidden="true"></i> ${esc(a.birtokba)}</span>` : ""}
-                        </div>
-                        ${a.uzenet ? `<blockquote class="small mt-2 mb-0">${esc(a.uzenet)}</blockquote>` : ""}
-                        ${a.kulso_adat && a.kulso_adat.megjegyzes ? `<blockquote class="small mt-2 mb-0">${esc(a.kulso_adat.megjegyzes)}</blockquote>` : ""}
-                        ${a.statusz === "ellenajanlat" ? `<div class="small mt-2"><b>${Crm.t("ofCounterSent")}:</b> ${esc(Crm.penz(a.ellen_osszeg, a.penznem))}${a.valasz ? ` – ${esc(a.valasz)}` : ""}</div>` : ""}
-                        ${a.valasz && a.statusz !== "ellenajanlat" ? `<div class="small mt-2 text-body-secondary"><b>${Crm.t("ofReply")}:</b> ${esc(a.valasz)}</div>` : ""}
-                        ${["uj", "megnezve", "ellenajanlat"].includes(a.statusz) ? `
-                        <div class="d-flex flex-wrap gap-2 mt-2">
-                            <button type="button" class="btn btn-sm btn-success" data-av="${a.id}" data-mit="elfogadva">${Crm.t("ofAccept")}</button>
-                            <button type="button" class="btn btn-sm btn-outline-warning" data-av="${a.id}" data-mit="ellenajanlat">${Crm.t("ofCounter")}</button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary" data-av="${a.id}" data-mit="elutasitva">${Crm.t("ofReject")}</button>
-                            ${a.kulso_link && !a.ingatlan_id && sajat.length ? `
-                            <span class="ms-auto d-flex gap-1 align-items-center">
-                                <label class="visually-hidden" for="akap${a.id}">${Crm.t("ofLinkOwn")}</label>
-                                <select class="form-select form-select-sm" id="akap${a.id}" data-akap="${a.id}">
-                                    <option value="">${Crm.t("ofLinkOwn")}</option>
-                                    ${sajat.map(i => `<option value="${i.id}">#${i.id} ${esc(i.cim || Types.label(i.tipus))}</option>`).join("")}
-                                </select>
-                            </span>` : ""}
-                        </div>` : ""}
-                    </article>`).join("") : `<div class="emptyState"><i class="fa-solid fa-hand-holding-dollar"></i><h5>${Crm.t("ofNone")}</h5><p>${Crm.t("ofNoneHint")}</p></div>`}`;
-            body.querySelectorAll("[data-ast]").forEach(b => b.onclick = () => { f.statusz = b.dataset.ast; Crm.ajanlatok(body); });
-            // megnyitva: „megnézve”
-            L.filter(a => a.statusz === "uj").forEach(a => Crm.api(`/ajanlatok/${a.id}/valasz`, { method: "POST", body: { statusz: "megnezve" } }).catch(() => { }));
-            if (L.some(a => a.statusz === "uj")) { Crm.ajanlatDb = 0; const ob = Crm.el.querySelector(".crmOfferBadge"); if (ob) ob.hidden = true; }
-            body.querySelectorAll("[data-av]").forEach(b => b.onclick = () => {
-                const a = L.find(x => String(x.id) === b.dataset.av);
-                Crm.ajanlatValasz(a, b.dataset.mit, () => Crm.ajanlatok(body));
-            });
-            body.querySelectorAll("[data-akap]").forEach(s => s.onchange = () => {
-                if (!s.value) return;
-                Crm.api(`/ajanlatok/${s.dataset.akap}/kapcsol`, { method: "POST", body: { ingatlan_id: s.value } }).then(() => { Crm.jelez(Crm.t("crmSaved")); Crm.ajanlatok(body); }).catch(e => alert(Crm.hiba(e)));
-            });
-            Crm.kotesek(body);
-        }).catch(e => { body.innerHTML = `<div class="alert alert-danger">${Crm.hiba(e)}</div>`; });
-    }
-
-    static domain(u) {
-        try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return u; }
-    }
-
-    // Válasz: elfogad / elutasít / ellenajánlat (összeg + üzenet)
-    static ajanlatValasz(a, mit, utana) {
-        const { tartalom, modal } = Svc.modal("crmAjVal", "");
-        const esc = Crm.esc;
-        tartalom.innerHTML = `
-            <div class="modal-header">
-                <h5 class="modal-title">${Crm.t("ofReplyTitle_" + mit)}</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${esc(Crm.t("crmClose"))}"></button>
-            </div>
-            <div class="modal-body">
-                <p class="small">${esc(a.nev || "")} · <b>${esc(Crm.penz(a.osszeg, a.penznem))}</b></p>
-                ${mit === "ellenajanlat" ? `
-                <label class="form-label small mb-1" for="avOssz">${Crm.t("ofCounterAmount")} (${a.penznem === "RON" ? "lei" : "€"})</label>
-                <input type="number" class="form-control mb-3" id="avOssz" min="1" value="${Math.round(a.ingatlan_ar || a.osszeg)}">` : ""}
-                <label class="form-label small mb-1" for="avSzoveg">${Crm.t("ofReplyMsg")}</label>
-                <textarea class="form-control" id="avSzoveg" rows="3" maxlength="2000" placeholder="${esc(Crm.t("ofReplyPh_" + mit))}"></textarea>
-                <p class="small text-body-secondary mt-2 mb-0">${Crm.t("ofReplyNote")}</p>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${Crm.t("crmCancel")}</button>
-                <button type="button" class="btn btn-primary" id="avOk">${Crm.t("ofSend")}</button>
-            </div>`;
-        modal.show();
-        const $ = q => tartalom.querySelector(q);
-        $("#avOk").onclick = () => {
-            $("#avOk").disabled = true;
-            Crm.api(`/ajanlatok/${a.id}/valasz`, { method: "POST", body: { statusz: mit, ellen_osszeg: $("#avOssz") ? $("#avOssz").value : null, valasz: $("#avSzoveg").value } })
-                .then(() => { modal.hide(); Crm.jelez(Crm.t("ofReplied")); utana(); })
-                .catch(e => { $("#avOk").disabled = false; alert(Crm.hiba(e)); });
+    static ajanlo(ugyfelId, ingatlanId, ujra) {
+        const u = Crm.U.get(Number(ugyfelId)), i = Crm.I.get(Number(ingatlanId));
+        if (!u || !i) return;
+        const ir = typeof AgencyPage !== "undefined" && Crm.ter ? AgencyPage.iroda : null;
+        const szoveg = ny => {
+            const S = I18N_STRINGS[ny] || {}, L = { hu: "hu-HU", ro: "ro-RO", en: "en-GB" }[ny];
+            const ar = i.ar ? `${Number(i.ar).toLocaleString(L, { maximumFractionDigits: 0 })} €${i.ugylet === "kiado" ? S.perMonth || "" : ""}` : "";
+            const adat = [ar, i.nm ? `${Number(i.nm).toLocaleString(L, { maximumFractionDigits: 1 })} m²` : "", i.szobak ? `${i.szobak} ${S.crmRooms || ""}` : ""].filter(Boolean).join(", ");
+            return String(S.wkShareText || "").replace("{nev}", u.nev).replace("{cim}", i.cim || "IP-" + i.id).replace("{adat}", adat).replace("{link}", `${location.origin}/#listing/${i.id}`)
+                .replace("{en}", [Crm.tagNev(Crm.en), ir && ir.nev].filter(Boolean).join(", "));
         };
+        const a = Crm.ablak("wkAjanlo", {
+            cim: Crm.t("wkShareTitle", { nev: Crm.esc(u.nev) }),
+            test: `
+                <div class="wkReszlet"><div>${Crm.ingKep(i, "wkKep kicsi")}<span><b>${Crm.esc(i.cim || "IP-" + i.id)}</b><small>${Crm.esc(Crm.ingAdat(i))}</small></span></div></div>
+                <div class="d-flex justify-content-between align-items-center mt-3 mb-1"><label class="wkMezoCim mb-0" for="waSz">${Crm.t("wkShareMsg")}</label>${Crm.gombok("waNy", [["hu", "HU"], ["ro", "RO"], ["en", "EN"]], I18n.current, "kis")}</div>
+                <textarea class="form-control" id="waSz" rows="7" maxlength="2000">${Crm.esc(szoveg(I18n.current))}</textarea>`,
+            lab: `<button type="button" class="btn btn-link me-auto" data-mod="jelol">${Crm.t("wkShareMark")}</button>
+                  ${Crm.valodiEmail(u.email) ? `<button type="button" class="btn btn-outline-primary" data-mod="email"><i class="fa-regular fa-envelope" aria-hidden="true"></i> E-mail</button>` : ""}
+                  ${u.telefon ? `<button type="button" class="btn btn-primary" data-mod="wa"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> WhatsApp</button>` : ""}`
+        });
+        a.$$('input[name="waNy"]').forEach(r => r.onchange = () => { a.$("#waSz").value = szoveg(r.value); });
+        a.$$("[data-mod]").forEach(b => b.onclick = () => {
+            const sz = a.$("#waSz").value, mod = b.dataset.mod;
+            if (mod === "wa") window.open(`https://wa.me/${Crm.wa(u.telefon)}?text=${encodeURIComponent(sz)}`, "_blank", "noopener");
+            if (mod === "email") window.location.href = `mailto:${encodeURIComponent(u.email)}?subject=${encodeURIComponent(i.cim || "IP-" + i.id)}&body=${encodeURIComponent(sz)}`;
+            Crm.api(`/ugyfelek/${u.id}/ingatlan`, { method: "POST", body: { ingatlan_id: i.id, szerep: "erdeklodik", allapot: "kuldve" } })
+                .then(() => mod === "jelol" ? null : Crm.api(`/ugyfelek/${u.id}/tevekenyseg`, { method: "POST", body: { tipus: mod === "email" ? "email" : "uzenet", szoveg: Crm.t("wkShareLog", { cim: i.cim || "IP-" + i.id }), ingatlan_id: i.id } }))
+                .then(() => { a.modal.hide(); Crm.jelez(Crm.t("crmOffered")); if (ujra) ujra(); }).catch(Crm.baj);
+        });
+    }
+
+    // ===================== KERESÉS (bárhonnan, telefonálás közben is) =====================
+
+    static kereses(kezdo = "") {
+        const a = Crm.ablak("wkKereses", {
+            cim: Crm.t("wkSearchTitle"),
+            test: `<div class="wkValKer nagy"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" class="form-control" id="wkQ" autocomplete="off" spellcheck="false" placeholder="${Crm.esc(Crm.t("wkSearchPh"))}" aria-label="${Crm.esc(Crm.t("wkSearchPh"))}" value="${Crm.esc(kezdo)}"></div><div id="wkQres" class="wkTalalat" aria-live="polite"></div>`
+        });
+        const q = a.$("#wkQ"), res = a.$("#wkQres");
+        a.el.addEventListener("shown.bs.modal", () => q.focus(), { once: true });
+        let ido = null, jegy = 0;
+        const sorok = () => [...res.querySelectorAll("a.wkTalSor, button.wkTalSor")];
+        const esc = Crm.esc;
+        const keres = () => {
+            const v = q.value.trim(), j = ++jegy;
+            if (v.length < 2) { res.innerHTML = `<p class="wkApro">${Crm.t("wkSearchHelp")}</p>`; return; }
+            Crm.api("/gyors?" + new URLSearchParams({ q: v })).then(d => {
+                if (j !== jegy) return;
+                Crm.jegyez(d.ugyfelek); Crm.jegyez(d.hirdetesek, "I");
+                const szam = /^[\d\s+()/.-]{6,}$/.test(v);
+                res.innerHTML = `
+                    ${d.ugyfelek.length ? `<h3>${Crm.t("wkClients")}</h3>${d.ugyfelek.map(u => `<div class="wkTalDoboz"><a class="wkTalSor" ${Crm.link("ugyfel", u.id)}>${Crm.avatar(u.nev)}<span><b>${esc(u.nev)}</b><small>${esc([u.telefon, Crm.szerepNev(u), u.ingatlan].filter(Boolean).join(", "))}</small></span></a><span class="wkIkSor">${Crm.gyorsGombok(u)}</span></div>`).join("")}` : ""}
+                    ${d.hirdetesek.length ? `<h3>${Crm.t("wkProps")}</h3>${d.hirdetesek.map(i => `<div class="wkTalDoboz"><a class="wkTalSor" ${Crm.link("ingatlan", i.id)}>${Crm.ingKep(i, "wkKep kicsi")}<span><b>${esc(i.cim || Types.label(i.tipus))}</b><small>IP-${i.id}, ${esc(Crm.ingAdat(i))}</small></span></a><button type="button" class="wkIk" data-m="idopont" data-ingatlan="${i.id}" ${d.ugyfelek.length === 1 ? `data-ugyfel="${d.ugyfelek[0].id}"` : ""} title="${Crm.t("evNewBtn")}" aria-label="${Crm.t("evNewBtn")}"><i class="fa-regular fa-calendar-plus" aria-hidden="true"></i></button></div>`).join("")}` : ""}
+                    ${d.hivasok.length ? `<h3>${Crm.t("mkCallsTitle")}</h3>${d.hivasok.map(h => `<p class="wkApro"><i class="fa-solid fa-phone" aria-hidden="true"></i> ${Crm.t("mkCalledAbout", { nev: esc(h.nev || ""), cim: esc(h.cim || "IP-" + h.ingatlan_id), mikor: Crm.ota(h.created_at) })}</p>`).join("")}` : ""}
+                    ${!d.ugyfelek.length ? `<button type="button" class="wkTalSor uj" data-felvesz><i class="fa-solid fa-user-plus" aria-hidden="true"></i><span><b>${esc(Crm.t("wkAddNamed", { nev: v }))}</b>${!d.hirdetesek.length && !d.hivasok.length ? `<small>${Crm.t("wkNoHit")}</small>` : ""}</span></button>` : ""}`;
+                const f = res.querySelector("[data-felvesz]");
+                if (f) f.onclick = () => { a.modal.hide(); Crm.ugyfelSzerk({ szerepek: ["vevo"], forras: szam ? "telefon" : "", ...(szam ? { telefon: v } : { nev: v }), erdeklodik: szam && d.hirdetesek.length === 1 ? d.hirdetesek[0].id : null }, x => Crm.ugyfelNyit(x.id)); };
+            }).catch(() => { });
+        };
+        Crm.kot(a.tartalom, () => Crm.frissit());
+        res.addEventListener("click", e => { if (e.target.closest("a.wkTalSor, [data-m]")) a.modal.hide(); });
+        q.oninput = () => { clearTimeout(ido); ido = setTimeout(keres, 200); };
+        q.onkeydown = e => { if (e.key === "ArrowDown" || (e.key === "Enter" && sorok()[0])) { e.preventDefault(); const s = sorok()[0]; if (s) { if (e.key === "Enter") s.click(); else s.focus(); } } };
+        res.onkeydown = e => { const L = sorok(), n = L.indexOf(document.activeElement); if (n < 0) return; if (e.key === "ArrowDown") { e.preventDefault(); (L[n + 1] || L[n]).focus(); } if (e.key === "ArrowUp") { e.preventDefault(); (L[n - 1] || q).focus(); } };
+        keres();
     }
 
 }

@@ -24,46 +24,14 @@ class AgencyFeatured {
 
         const map = new Map(hirdetesek.map(i => [i.id, i]));
         const valasztott = (pk.ids || []).map(id => map.get(id)).filter(i => i && AgencyPage.statuszOf(i) === "aktiv");
+        const doboz = (fej, torzs) => `<div class="wk mb-3"><section class="wkPanel" aria-labelledby="kiemT"><header><h2 id="kiemT">${I18n.t("agFeatTitle")}${pk.keret ? ` <b>${valasztott.length}/${pk.keret}</b>` : ""}</h2>${fej}</header>${torzs}</section></div>`;
 
-        if (!pk.keret) {
-            return `
-                <div class="card agFeatBox off mb-4">
-                    <div class="card-body d-flex flex-wrap align-items-center gap-3">
-                        <span class="agFeatIcon"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i></span>
-                        <div class="flex-fill">
-                            <b>${I18n.t("agFeatTitle")}</b>
-                            <div class="small text-body-secondary">${I18n.t("agFeatExpired")}</div>
-                        </div>
-                        <a class="btn btn-sm btn-outline-primary" href="#csomagok/iroda">${I18n.t("accAgencyPackages")}</a>
-                    </div>
-                </div>`;
-        }
+        if (!pk.keret) return doboz(`<a href="#csomagok/iroda">${I18n.t("accAgencyPackages")}</a>`, `<p class="wkApro">${I18n.t("agFeatExpired")}</p>`);
 
-        return `
-            <div class="card agFeatBox mb-4">
-                <div class="card-body">
-                    <div class="d-flex flex-wrap align-items-center gap-3">
-                        <span class="agFeatIcon"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i></span>
-                        <div class="flex-fill min-w-0">
-                            <b>${I18n.t("agFeatTitle")}</b>
-                            <div class="small text-body-secondary">${I18n.f("agFeatSub", { n: pk.keret })}</div>
-                        </div>
-                        ${vezeto ? `<button type="button" class="btn btn-sm btn-primary" id="agFeatPick"><i class="fa-solid fa-hand-pointer" aria-hidden="true"></i> ${I18n.t(valasztott.length ? "agFeatChange" : "agFeatPick")}</button>` : ""}
-                        <a class="btn btn-sm btn-outline-secondary" href="#irodak/${ir.id}"><i class="fa-solid fa-eye" aria-hidden="true"></i> ${I18n.t("agFeatPreview")}</a>
-                    </div>
-                    ${valasztott.length ? `
-                    <div class="agFeatChosen mt-3">
-                        ${valasztott.map(i => {
-                            const foto = Utils.photoUrl(i);
-                            return `
-                            <a class="agFeatChip" href="#listing/${i.id}">
-                                <span class="agFeatChipImg">${foto ? `<img src="${esc(foto)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : `<i class="${Types.get(i.tipus).icon}" aria-hidden="true"></i>`}</span>
-                                <span class="min-w-0"><b class="d-block text-truncate">${esc(i.cim || Types.label(i.tipus))}</b><small class="text-body-secondary">${Utils.price(i)}</small></span>
-                            </a>`;
-                        }).join("")}
-                    </div>` : `<div class="small mt-2 ${vezeto ? "text-warning-emphasis" : "text-body-secondary"}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${I18n.t(vezeto ? "agFeatNone" : "agFeatNoneMember")}</div>`}
-                </div>
-            </div>`;
+        return doboz(
+            `<a href="#irodak/${ir.id}">${I18n.t("agFeatPreview")}</a>${vezeto ? `<button type="button" id="agFeatPick"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i> ${I18n.t(valasztott.length ? "agFeatChange" : "agFeatPick")}</button>` : ""}`,
+            valasztott.length ? `<ul class="wkIngL kiemelt">${valasztott.map(i => `<li>${Crm.ingKep(i)}<div class="wkIngTest"><a href="#listing/${i.id}">${esc(i.cim || Types.label(i.tipus))}</a><small>${Utils.price(i)}</small></div></li>`).join("")}</ul>`
+                : `<p class="wkApro">${I18n.t(vezeto ? "agFeatNone" : "agFeatNoneMember")}</p>`);
 
     }
 
@@ -81,112 +49,50 @@ class AgencyFeatured {
         const pk = ir.profil_kiemeles || { keret: 0, ids: [] };
         const aktivak = AgencyPage.hirdetesek.filter(i => AgencyPage.statuszOf(i) === "aktiv");
         const kijelolt = new Set((pk.ids || []).filter(id => aktivak.some(i => i.id === id)));
-
-        let el = document.getElementById("agFeatModal");
-        if (!el) {
-            el = document.createElement("div");
-            el.id = "agFeatModal";
-            el.className = "modal fade";
-            el.tabIndex = -1;
-            el.innerHTML = `<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg"><div class="modal-content"></div></div>`;
-            document.body.appendChild(el);
-        }
-
-        const tartalom = el.querySelector(".modal-content");
-        let q = "";
-
-        const lista = () => {
-            const s = q.toLowerCase();
-            return aktivak.filter(i => !s || [i.cim, i.iroda_ref, "#" + i.id, i.kerulet, i.telepules].filter(Boolean).join(" ").toLowerCase().includes(s));
-        };
-
-        const rajzolLista = () => {
-            const box = tartalom.querySelector("#afList");
-            const L = lista();
-            box.innerHTML = L.length ? L.map(i => {
-                const foto = Utils.photoUrl(i);
-                const be = kijelolt.has(i.id);
-                const tele = !be && kijelolt.size >= pk.keret && pk.keret > 1;
-                return `
-                    <label class="agFeatRow ${be ? "on" : ""} ${tele ? "dim" : ""}">
-                        <input class="form-check-input" type="${pk.keret === 1 ? "radio" : "checkbox"}" name="afPick" value="${i.id}" ${be ? "checked" : ""} ${tele ? "disabled" : ""}>
-                        <span class="agFeatRowImg">${foto ? `<img src="${esc(foto)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : `<i class="${Types.get(i.tipus).icon}" aria-hidden="true"></i>`}</span>
-                        <span class="flex-fill min-w-0">
-                            <b class="d-block text-truncate">${esc(i.cim || Types.label(i.tipus))}</b>
-                            <small class="text-body-secondary d-block text-truncate">${i.iroda_ref ? esc(i.iroda_ref) + " · " : ""}#${i.id} · ${esc(CityManager.helyLabel(i))}</small>
-                        </span>
-                        <b class="text-nowrap">${Utils.price(i)}</b>
-                    </label>`;
-            }).join("") : `<div class="emptyState py-4"><i class="fa-solid fa-house" aria-hidden="true"></i><h6>${I18n.t(aktivak.length ? "currentNoResults" : "agFeatNoActive")}</h6></div>`;
-
-            box.querySelectorAll("input[name=afPick]").forEach(inp => {
-                inp.onchange = () => {
-                    const id = Number(inp.value);
-                    if (pk.keret === 1) { kijelolt.clear(); kijelolt.add(id); }
-                    else if (inp.checked) kijelolt.add(id);
-                    else kijelolt.delete(id);
-                    rajzolLista();
-                    szamlalo();
-                };
-            });
-        };
-
-        const szamlalo = () => {
-            const e = tartalom.querySelector("#afCount");
-            if (e) e.textContent = I18n.f("agFeatCount", { n: kijelolt.size, keret: pk.keret });
-        };
-
-        tartalom.innerHTML = `
-            <div class="modal-header">
-                <h5 class="modal-title"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i> ${I18n.t("agFeatPickTitle")}</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${esc(I18n.t("close"))}"></button>
-            </div>
-            <div class="modal-body">
-                <p class="small text-body-secondary">${I18n.f("agFeatPickHelp", { n: pk.keret })}</p>
-                ${aktivak.length > 6 ? `
-                <div class="input-group input-group-sm mb-3">
-                    <span class="input-group-text"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></span>
-                    <input type="search" class="form-control" id="afQ" placeholder="${esc(I18n.t("agSearchPh"))}" aria-label="${esc(I18n.t("agSearchPh"))}">
-                </div>` : ""}
-                <div id="afList" class="agFeatList"></div>
-                <div class="alert alert-danger small mt-3 mb-0" id="afHiba" hidden></div>
-            </div>
-            <div class="modal-footer">
-                <span class="small text-body-secondary me-auto" id="afCount"></span>
-                ${kijelolt.size ? `<button type="button" class="btn btn-outline-danger" id="afClear">${I18n.t("agFeatClear")}</button>` : ""}
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${I18n.t("cancel")}</button>
-                <button type="button" class="btn btn-primary" id="afSave"><i class="fa-solid fa-check" aria-hidden="true"></i> ${I18n.t("save")}</button>
-            </div>`;
-
-        const modal = bootstrap.Modal.getOrCreateInstance(el);
+        aktivak.sort((x, y) => kijelolt.has(y.id) - kijelolt.has(x.id));      // ami most ki van emelve, elöl
 
         const ment = ids => {
-            const hibaEl = tartalom.querySelector("#afHiba");
-            hibaEl.hidden = true;
-            tartalom.querySelector("#afSave").disabled = true;
+            a.$("#wkMent").disabled = true;
             AgencyPage.api(`/api/irodak/${ir.id}/profil-kiemeles`, "PUT", { ids })
                 .then(v => {
                     ir.profil_kiemeles = { keret: v.keret, ids: v.ids };
-                    modal.hide();
-                    if (Utils.toast) Utils.toast(I18n.t(ids.length ? "agFeatSaved" : "agFeatCleared"));
-                    AgencyPage.hirdetesTab(document.getElementById("agBody"));
+                    a.modal.hide();
+                    Crm.jelez(I18n.t(ids.length ? "agFeatSaved" : "agFeatCleared"));
+                    AgencyPage.hirdetesTab(document.getElementById("propBody"));
                 })
-                .catch(e => {
-                    tartalom.querySelector("#afSave").disabled = false;
-                    hibaEl.textContent = AgencyPage.hibaSzoveg(e);
-                    hibaEl.hidden = false;
-                });
+                .catch(e => { a.$("#wkMent").disabled = false; a.$("#wkHiba").textContent = AgencyPage.hibaSzoveg(e); a.$("#wkHiba").hidden = false; });
         };
 
-        const qEl = tartalom.querySelector("#afQ");
-        if (qEl) qEl.oninput = () => { q = qEl.value.trim(); rajzolLista(); };
-        tartalom.querySelector("#afSave").onclick = () => ment([...kijelolt]);
-        const clr = tartalom.querySelector("#afClear");
-        if (clr) clr.onclick = () => ment([]);
+        const a = Crm.ablak("agFeatModal", {
+            cim: I18n.t("agFeatPickTitle"), meret: "modal-lg",
+            test: `
+                <p class="wkApro">${I18n.f("agFeatPickHelp", { n: pk.keret })}</p>
+                ${aktivak.length > 6 ? `<div class="wkValKer mb-2"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" class="form-control" id="afQ" autocomplete="off" spellcheck="false" placeholder="${esc(I18n.t("agSearchPh"))}" aria-label="${esc(I18n.t("agSearchPh"))}"></div>` : ""}
+                <div id="afList" class="wkKiemL"></div>${Crm.hibaSor()}`,
+            lab: `<span class="wkApro me-auto" id="afCount" aria-live="polite"></span>${kijelolt.size ? `<button type="button" class="btn btn-link text-danger" id="afClear">${I18n.t("agFeatClear")}</button>` : ""}${Crm.mentGomb()}`,
+            form: () => ment([...kijelolt])
+        });
 
-        rajzolLista();
-        szamlalo();
-        modal.show();
+        const rajz = () => {
+            const q = Utils.ekezetNelkul(a.$("#afQ") ? a.$("#afQ").value.trim() : "");
+            const L = aktivak.filter(i => !q || [i.cim, i.iroda_ref, "#" + i.id, "ip-" + i.id, i.kerulet, i.telepules].some(x => Utils.ekezetNelkul(String(x || "")).includes(q)));
+            a.$("#afList").innerHTML = L.map(i => {
+                const be = kijelolt.has(i.id), tele = !be && kijelolt.size >= pk.keret && pk.keret > 1;
+                return `<label class="${tele ? "dim" : ""}"><input class="form-check-input" type="${pk.keret === 1 ? "radio" : "checkbox"}" name="afPick" value="${i.id}" ${be ? "checked" : ""} ${tele ? "disabled" : ""}>${Crm.ingKep(i)}<span><b>${esc(i.cim || Types.label(i.tipus))}</b><small>${[Utils.price(i), `IP-${i.id}`, i.iroda_ref ? esc(i.iroda_ref) : "", esc(CityManager.helyLabel(i))].filter(Boolean).join(", ")}</small></span></label>`;
+            }).join("") || `<p class="wkApro">${I18n.t(aktivak.length ? "currentNoResults" : "agFeatNoActive")}</p>`;
+            a.$("#afCount").textContent = I18n.f("agFeatCount", { n: kijelolt.size, keret: pk.keret });
+            a.$$("input[name=afPick]").forEach(inp => inp.onchange = () => {
+                const id = Number(inp.value);
+                if (pk.keret === 1) kijelolt.clear();
+                if (inp.checked) kijelolt.add(id); else kijelolt.delete(id);
+                rajz();
+                const f = a.$(`input[value="${id}"]`);
+                if (f) f.focus();
+            });
+        };
+        if (a.$("#afQ")) a.$("#afQ").oninput = rajz;
+        if (a.$("#afClear")) a.$("#afClear").onclick = () => ment([]);
+        rajz();
 
     }
 

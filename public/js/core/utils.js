@@ -141,8 +141,8 @@ class Utils {
 
     // Telefonon a menük és a fülek vízszintesen görgethető sávok: az aktuális elem látsszon
     static aktivLatszik(root) {
-        root.querySelectorAll(".wsNavItem.active, .accFul.active").forEach(a => {
-            const s = a.closest(".wsNav, .accFulek");
+        root.querySelectorAll(".wsNavItem.active, .accFul.active, .wkFul.active, .wkLepes.most").forEach(a => {
+            const s = a.closest(".wsNav, .accFulek, .wkFulek, .wkLepesek");
             if (!s || s.scrollWidth <= s.clientWidth) return;
             const r = a.getBoundingClientRect(), k = s.getBoundingClientRect();
             s.scrollLeft += r.left - k.left - (k.width - r.width) / 2;

@@ -185,69 +185,19 @@ body.navSzuk .navPostBtn span.npRovid { display: inline !important; }
 .isIdo.active { border-color: var(--ip-accent); background: var(--ip-accent); color: var(--ip-accent-contrast, #fff); }
 .isNapChip:focus-visible, .isIdo:focus-visible { outline: 2px solid var(--ip-accent); outline-offset: 2px; }
 .isValasztott { margin-top: .75rem; padding: .55rem .75rem; border-radius: 10px; background: var(--ip-accent-soft); color: var(--ip-accent); font-weight: 600; }
-.isElso { color: var(--ip-accent); font-weight: 600; }
 
 /* ============================================================
    7. Naptárbejegyzés típusai + az eladás folyamata (js/crm/crm.js)
    ============================================================ */
-.evTipusok { display: flex; flex-wrap: wrap; gap: .35rem; }
-.evTipus { margin: 0; }
-.evTipus > span { display: inline-flex; align-items: center; gap: .4rem; padding: .4rem .7rem; border: 1px solid var(--ip-border); border-radius: 999px; font-size: .88rem; font-weight: 600; color: var(--ip-muted); cursor: pointer; }
-.evTipus > input:checked + span { border-color: var(--ip-accent); background: var(--ip-accent); color: var(--ip-accent-contrast, #fff); }
-.evTipus > input:focus-visible + span { outline: 2px solid var(--ip-accent); outline-offset: 2px; }
-.crmEventTip { font-size: .72rem; opacity: .8; }
-
-.flCard { border-color: color-mix(in srgb, var(--ip-accent) 35%, var(--ip-border)); }
-.flLepesek { list-style: none; display: flex; gap: 0; margin: .5rem 0 .75rem; padding: 0 0 .25rem; overflow-x: auto; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
-.flLepes { flex: 1 0 5.4rem; position: relative; }
-.flLepes::before { content: ""; position: absolute; top: 17px; left: -50%; width: 100%; height: 2px; background: var(--ip-border); }
-.flLepes:first-child::before { display: none; }
-.flLepes.kesz::before, .flLepes.most::before { background: var(--ip-accent); }
-.flLepes > button { position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; gap: .2rem; padding: 0 .2rem; border: 0; background: none; color: var(--ip-muted); text-align: center; line-height: 1.2; }
-.flPont { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--ip-border); background: var(--ip-surface); font-size: .85rem; }
-.flLepes b { font-size: .78rem; font-weight: 600; }
-.flLepes small { font-size: .7rem; min-height: .9rem; }
-.flLepes.kesz .flPont { border-color: var(--ip-accent); background: var(--ip-accent-soft); color: var(--ip-accent); }
-.flLepes.most .flPont { border-color: var(--ip-accent); background: var(--ip-accent); color: var(--ip-accent-contrast, #fff); box-shadow: 0 0 0 4px var(--ip-accent-soft); }
-.flLepes.most > button, .flLepes.kesz > button { color: var(--ip-text); }
-.flLepes > button:hover .flPont { border-color: var(--ip-accent); }
-.flLepes > button:focus-visible { outline: 2px solid var(--ip-accent); outline-offset: 2px; border-radius: 8px; }
-.flResz { padding: .85rem; border: 1px solid var(--ip-border); border-radius: 12px; background: color-mix(in srgb, var(--ip-border) 14%, transparent); }
-.flPortalok { display: flex; flex-direction: column; gap: .35rem; }
-.flPortal { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto; align-items: center; gap: .5rem; }
-.flPortal.be label { font-weight: 600; }
-@media (max-width: 575.98px) { .flPortal { grid-template-columns: minmax(0, 1fr) auto; } .flPortal > input.form-control { grid-column: 1 / -1; grid-row: 2; } }
 
 /* ============================================================
    8. Ügyfél és ingatlan saját oldala a munkaterületen (nem felugró ablak)
       A tartalom ugyanaz, mint az ablakban volt – itt a teljes szélességet kapja.
    ============================================================ */
-.wsVissza { display: inline-flex; align-items: center; gap: .45rem; margin-bottom: .9rem; color: var(--ip-muted); font-weight: 600; font-size: .9rem; text-decoration: none; }
-.wsVissza:hover { color: var(--ip-accent); }
-.crmLapTartalom { display: flex; flex-direction: column; min-width: 0; }
-.crmLap .modal-header { padding: 1rem 1.15rem; border: 1px solid var(--ip-border); border-radius: var(--ip-radius); background: var(--ip-surface); display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
-.crmLap .modal-header .btn-close { display: none; }
-.crmLap .modal-body { padding: 1rem 0 0; overflow: visible; }
-.crmLap .modal-footer { padding: 1rem 0 0; border: 0; }
+
 /* a munkaterület oldalsávja keskenyebb, hogy az oldalé legyen a hely */
-@media (min-width: 1200px) { .ws:has(.crmLap) { grid-template-columns: 208px minmax(0, 1fr); gap: 1.25rem; } }
 
 /* a tulajdonos kártyáján: hol tart az eladás, miben egyeztünk meg */
-.flMini { display: block; margin-top: .75rem; padding: .75rem .85rem; border: 1px solid color-mix(in srgb, var(--ip-accent) 35%, var(--ip-border)); border-radius: 12px; background: var(--ip-accent-soft); color: var(--ip-text); text-decoration: none; }
-.flMini:hover { border-color: var(--ip-accent); color: var(--ip-text); }
-.flMini b { color: var(--ip-accent); }
-.flMiniSav { height: 6px; margin: .4rem 0 .35rem; border-radius: 999px; background: color-mix(in srgb, var(--ip-accent) 18%, var(--ip-surface)); overflow: hidden; }
-.flMiniSav > span { display: block; height: 100%; border-radius: 999px; background: var(--ip-accent); }
-.flMiniDl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .15rem .75rem; margin: .5rem 0 0; font-size: .85rem; }
-.flMiniDl dt { font-weight: 500; color: var(--ip-muted); }
-.flMiniDl dd { margin: 0; font-weight: 600; text-align: right; }
-.flMiniPort { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .5rem; }
-.flMiniPort span { padding: .1rem .5rem; border-radius: 999px; background: var(--ip-surface); border: 1px solid var(--ip-border); font-size: .75rem; font-weight: 600; }
-.flMiniGo { display: block; margin-top: .6rem; font-size: .82rem; font-weight: 600; color: var(--ip-accent); }
-.lapIng { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .55rem .7rem; border: 1px solid var(--ip-border); border-radius: 10px; color: var(--ip-text); text-decoration: none; }
-.lapIng + .lapIng { margin-top: .4rem; }
-.lapIng:hover { border-color: var(--ip-accent); color: var(--ip-text); }
-.lapIng > i { color: var(--ip-muted); font-size: .8rem; }
 
 /* a hirdetés oldalán: a szabad időpontok rögtön látszanak */
 .mkGyors { color: var(--ip-text); font-size: .9rem; }

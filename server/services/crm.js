@@ -17,17 +17,25 @@
 //
 //  Beérkező: a térség hirdetéseire jött üzenetek, küldőnként csoportosítva –
 //  egy kattintással ügyfél lesz belőle (vagy a meglévő ügyfélhez kerül).
+//
+//  Vevők és eladók külön: a vevőnél a keresés fázisa (új → kapcsolatban → keres →
+//  tárgyal → sikeres), az eladónál az eladás tíz lépése számít. Hogy kinél mi a
+//  következő teendő, a crmTeendo.js számolja – ezt mutatja a Ma oldal és a listák is.
 // ============================================================
 
 const db = require("../db/database");
+const T = require("./crmTeendo");
+const { sqlNorm, minta, norm, telVege, sqlSzamjegy } = require("../lib/ekezet");
 
 const ALLAPOTOK = ["uj", "kapcsolat", "aktiv", "targyalas", "nyert", "elvesztett", "inaktiv"];
-const NYITOTT = ["uj", "kapcsolat", "aktiv", "targyalas"];
+const NYITOTT = T.NYITOTT;
 const SZEREPEK = ["vevo", "elado", "berlo", "berbeado"];
 const FORRASOK = ["hirdetes", "telefon", "ajanlas", "weboldal", "kozosseg", "szemelyes", "olx", "storia", "imobiliare", "publi24", "facebook", "egyeb"];
 // Naptárbejegyzés típusai és az eladói folyamat lépései
 const MEGT_TIPUSOK = ["megtekintes", "talalkozo", "online", "hivas", "felmeres", "kozjegyzo"];
-const FOLYAMAT_LEPESEK = ["megkereses", "talalkozo", "megegyezes", "felmeres", "szerzodes", "hirdetve", "megtekintesek", "ajanlat", "adasvetel", "lezarva"];
+const FOLYAMAT_LEPESEK = T.FOLYAMAT_LEPESEK;
+// Hívás kimenetele (a bejegyzés elejére kerül: „[nem_vette_fel] …”, a felület a saját szövegével mutatja)
+const KIMENET = ["beszelt", "nem_vette_fel", "visszahiv"];
 const TEV_TIPUSOK = ["jegyzet", "hivas", "email", "uzenet", "talalkozo", "megtekintes", "ajanlat", "rendszer"];
 const KAPCS_ALLAPOT = ["uj", "kuldve", "megtekintes", "ajanlat", "elvetve"];
 
@@ -142,151 +150,201 @@ async function naploz(ugyfelId, userId, tipus, szoveg, ingatlanId = null, kapcso
     else await db.query("UPDATE crm_ugyfelek SET updated_at = NOW() WHERE id = $1", [ugyfelId]);
 }
 
-// ===================== ÁTTEKINTÉS =====================
+// ===================== MA =====================
+// Egy kérésből az egész nap: ki vár válaszra, mi a mai teendő, kivel nincs
+// következő lépés, és mi a program a következő egy hétben.
 
-async function attekintes(ctx) {
+// Amit a Ma oldal máshol mutat (feladat, időpont, ajánlat), az ne legyen javaslat is
+const NEM_JAVASLAT = ["eredmeny", "feladat_kesik", "feladat_ma", "megt_ma", "terv", "rendben", "ajanlat_valasz", "el_ajanlat_jott", "irat"];
+
+const UGYFEL_MEZOK = `u.id, u.nev, u.telefon, u.telefon2, u.email, u.szerepek, u.allapot, u.forras, u.cimkek, u.igeny, u.folyamat, u.cim,
+               u.felelos_id, COALESCE(us.nev, us.felhasznalonev) AS felelos_nev, u.utolso_kapcsolat, u.created_at, u.updated_at`;
+
+// Iratok, amiket az ügyfelek a saját linkjükön beküldtek, de még nem nézte meg senki (ügyfelenként egy sor)
+async function bekuldottIratok(ctx) {
     const p = [];
-    const t = terSql(ctx, "u", p);
-    const l = lathatoSql(ctx, "u", p);
-    const db1 = await db.query(`
-        SELECT u.allapot, COUNT(*)::int AS n FROM crm_ugyfelek u WHERE ${t} AND ${l} GROUP BY u.allapot`, p);
-    const allapotok = Object.fromEntries(ALLAPOTOK.map(a => [a, 0]));
-    db1.rows.forEach(r => { allapotok[r.allapot] = r.n; });
+    const t = terSql(ctx, "u", p), l = lathatoSql(ctx, "u", p);
+    return (await db.query(`
+        SELECT u.id AS ugyfel_id, u.nev, u.telefon, u.szerepek, u.felelos_id, COALESCE(us.nev, us.felhasznalonev) AS felelos_nev, MAX(i.updated_at) AS created_at,
+               json_agg(json_build_object('id', i.id, 'kulcs', i.kulcs, 'nev', i.nev) ORDER BY i.sorrend, i.id) AS iratok
+        FROM crm_iratok i JOIN crm_ugyfelek u ON u.id = i.ugyfel_id LEFT JOIN users us ON us.id = u.felelos_id
+        WHERE i.statusz = 'bekuldve' AND ${t} AND ${l} GROUP BY u.id, us.nev, us.felhasznalonev ORDER BY MAX(i.updated_at) DESC LIMIT 40`, p)).rows;
+}
 
-    // Feladatok: késésben, ma, a következő 7 nap
-    const fp = [];
-    const ft = terSql(ctx, "f", fp);
-    let fl = "TRUE";
-    if (!ctx.vezeto) { fp.push(ctx.userId); fl = `f.felelos_id = $${fp.length}`; }
-    const fel = await db.query(`
-        SELECT f.*, to_char(f.hatarido, 'YYYY-MM-DD"T"HH24:MI') AS hatarido, u.nev AS ugyfel_nev, COALESCE(us.nev, us.felhasznalonev) AS felelos_nev
-        FROM crm_feladatok f
-        LEFT JOIN crm_ugyfelek u ON u.id = f.ugyfel_id
-        LEFT JOIN users us ON us.id = f.felelos_id
-        WHERE ${ft} AND ${fl} AND f.kesz IS NULL AND f.hatarido IS NOT NULL AND f.hatarido < CURRENT_DATE + INTERVAL '8 days'
-        ORDER BY f.hatarido LIMIT 60`, fp);
-
-    // Akikkel régóta nem volt kapcsolat (nyitott, 14 napja)
-    const hp = [];
-    const ht = terSql(ctx, "u", hp);
-    const hl = lathatoSql(ctx, "u", hp);
-    const hidegek = await db.query(`
-        SELECT u.id, u.nev, u.allapot, u.utolso_kapcsolat, u.created_at
-        FROM crm_ugyfelek u
-        WHERE ${ht} AND ${hl} AND u.allapot = ANY($${hp.length + 1})
-          AND COALESCE(u.utolso_kapcsolat, u.created_at) < NOW() - INTERVAL '14 days'
-          AND NOT EXISTS (SELECT 1 FROM crm_feladatok f WHERE f.ugyfel_id = u.id AND f.kesz IS NULL)
-        ORDER BY COALESCE(u.utolso_kapcsolat, u.created_at) LIMIT 8`, [...hp, NYITOTT]);
-
-    // Legutóbbi tevékenységek
-    const tp = [];
-    const tt = terSql(ctx, "u", tp);
-    const tl = lathatoSql(ctx, "u", tp);
-    const tev = await db.query(`
-        SELECT t.id, t.tipus, t.szoveg, t.created_at, u.id AS ugyfel_id, u.nev AS ugyfel_nev, COALESCE(us.nev, us.felhasznalonev) AS user_nev
-        FROM crm_tevekenysegek t JOIN crm_ugyfelek u ON u.id = t.ugyfel_id
-        LEFT JOIN users us ON us.id = t.user_id
-        WHERE ${tt} AND ${tl} ORDER BY t.id DESC LIMIT 12`, tp);
-
-    const beerkezett = await beerkezo(ctx, { csakSzam: true });
+async function ma(ctx) {
+    const iroda = ctx.irodaId !== null;
+    const mk = require("./megtekintes");
 
     const mp = [];
     const mt = terSql(ctx, "m", mp);
     let ml = "TRUE";
-    if (!ctx.vezeto) { mp.push(ctx.userId); ml = `m.felelos_id = $${mp.length}`; }
-    const megt = await db.query(`${MEGT_SELECT}
-        WHERE ${mt} AND ${ml} AND m.statusz = 'tervezett' AND m.kezdet >= (NOW() AT TIME ZONE 'Europe/Bucharest') - INTERVAL '3 hours'
-        ORDER BY m.kezdet LIMIT 10`, mp);
-    // Lezáratlan: elmúlt, de még „tervezett” – rögzíteni kell az eredményt
-    const lezaratlan = await db.query(`${MEGT_SELECT}
-        WHERE ${mt} AND ${ml} AND m.statusz = 'tervezett' AND m.kezdet < (NOW() AT TIME ZONE 'Europe/Bucharest') - INTERVAL '3 hours'
-        ORDER BY m.kezdet DESC LIMIT 10`, mp);
+    if (!ctx.vezeto) { mp.push(ctx.userId); ml = `(m.felelos_id = $${mp.length} OR u.felelos_id = $${mp.length})`; }
 
-    const ujAjanlat = ctx.irodaId !== null ? await require("./ajanlat").nyitottDb(ctx) : 0;
+    const fp = [];
+    const ft = terSql(ctx, "f", fp);
+    let fl = "TRUE";
+    if (!ctx.vezeto) { fp.push(ctx.userId); fl = `f.felelos_id = $${fp.length}`; }
 
-    // Megtekintés-kérések (új) és „hívom” jelzések (72 óra) – services/megtekintes.js
-    const mk = require("./megtekintes");
-    const ujKeres = ctx.irodaId !== null ? await mk.irodaNyitottDb(ctx).catch(() => 0) : 0;
-    const hivasDb = ctx.irodaId !== null ? (await mk.hivasok(ctx).catch(() => [])).length : 0;
+    const up = [];
+    const ut = terSql(ctx, "u", up);
+    const ul = lathatoSql(ctx, "u", up);
+
+    const [keres, ajanlatok, uzenetek, program, lezaratlan, feladatok, ugyfelek, tev, iratok] = await Promise.all([
+        iroda ? mk.irodaLista(ctx, { statusz: "nyitott" }).catch(() => ({ keresek: [], hivasok: [] })) : { keresek: [], hivasok: [] },
+        iroda ? require("./ajanlat").irodaLista(ctx, { statusz: "nyitott" }) : [],
+        beerkezo(ctx),
+        // a mai nap (ami már megvolt, az is) és a következő hét
+        db.query(`${MEGT_SELECT}
+            WHERE ${mt} AND ${ml} AND m.kezdet >= ${T.MOST}::date AND m.kezdet < ${T.MOST}::date + INTERVAL '8 days'
+              AND (m.statusz = 'tervezett' OR (m.statusz = 'megtortent' AND m.kezdet::date = ${T.MOST}::date))
+            ORDER BY m.kezdet LIMIT 60`, mp),
+        db.query(`${MEGT_SELECT} WHERE ${mt} AND ${ml} AND m.statusz = 'tervezett' AND ${T.VEGE} < ${T.MOST} ORDER BY m.kezdet DESC LIMIT 30`, mp),
+        db.query(`${FELADAT_SELECT} WHERE ${ft} AND ${fl} AND f.kesz IS NULL AND f.hatarido::date <= ${T.MOST}::date ORDER BY f.hatarido, f.id LIMIT 80`, fp),
+        db.query(`SELECT ${UGYFEL_MEZOK} FROM crm_ugyfelek u LEFT JOIN users us ON us.id = u.felelos_id WHERE ${ut} AND ${ul} ORDER BY u.created_at LIMIT 2000`, up),
+        db.query(`
+            SELECT t.id, t.tipus, t.szoveg, t.created_at, u.id AS ugyfel_id, u.nev AS ugyfel_nev, COALESCE(us.nev, us.felhasznalonev) AS user_nev
+            FROM crm_tevekenysegek t JOIN crm_ugyfelek u ON u.id = t.ugyfel_id LEFT JOIN users us ON us.id = t.user_id
+            WHERE ${ut} AND ${ul} ORDER BY t.id DESC LIMIT 10`, up),
+        bekuldottIratok(ctx)
+    ]);
+
+    // Kinél mi a teendő (csak a nyitottaknál számoljuk)
+    const L = ugyfelek.rows;
+    await T.bovit(ctx, L.filter(u => (T.vevoE(u) && NYITOTT.includes(u.allapot)) || (T.eladoE(u) && T.eladoNyitott(u))));
+    const javaslat = L.filter(u => u.teendo && !NEM_JAVASLAT.includes(u.teendo.kod)).sort((x, y) => y.teendo.suly - x.teendo.suly || (y.teendo.napja || 0) - (x.teendo.napja || 0));
 
     return {
-        uj_ajanlat: ujAjanlat,
-        uj_keres: ujKeres,
-        hivas_jelzes: hivasDb,
-        megtekintesek: megt.rows,
-        lezaratlan: lezaratlan.rows,
-        allapotok,
-        nyitott: NYITOTT.reduce((s, a) => s + allapotok[a], 0),
-        feladatok: fel.rows,
-        hidegek: hidegek.rows,
-        tevekenysegek: tev.rows,
-        beerkezett
+        keresek: keres.keresek, hivasok: keres.hivasok, ajanlatok, uzenetek, iratok,
+        program: program.rows, lezaratlan: lezaratlan.rows, feladatok: feladatok.rows,
+        javaslatok: javaslat.slice(0, 40).map(u => ({
+            id: u.id, nev: u.nev, telefon: u.telefon, szerepek: u.szerepek, felelos_id: u.felelos_id, felelos_nev: u.felelos_nev, teendo: u.teendo,
+            ingatlan: (u.ingatlanai && u.ingatlanai[0] && u.ingatlanai[0].cim) || (u.kapcs && u.kapcs[0] && u.kapcs[0].cim) || null
+        })),
+        javaslat_db: javaslat.length,
+        allas: allas(L),
+        tevekenysegek: tev.rows
     };
+}
+
+// Hány vevő és eladó hol tart
+function allas(L) {
+    const v = Object.fromEntries(ALLAPOTOK.map(a => [a, 0]));
+    const e = Object.fromEntries([...T.SZAKASZOK, "lezarva", "vissza"].map(a => [a, 0]));
+    for (const u of L) {
+        if (T.vevoE(u)) v[u.allapot] = (v[u.allapot] || 0) + 1;
+        if (T.eladoE(u)) e[T.szakasz(u)]++;
+    }
+    return { vevo: v, elado: e, vevo_db: NYITOTT.reduce((s, a) => s + v[a], 0), elado_db: T.SZAKASZOK.reduce((s, a) => s + e[a], 0) };
+}
+
+// A menü számai (minden oldalon): ki vár válaszra, hány mai teendő, vevő, eladó, mai időpont
+async function szamok(ctx) {
+    const iroda = ctx.irodaId !== null;
+    const mk = require("./megtekintes");
+    const p = [];
+    const t = terSql(ctx, "x", p);
+    let sajat = "TRUE";
+    if (!ctx.vezeto) { p.push(ctx.userId); sajat = `x.felelos_id = $${p.length}`; }
+    const [keres, hivas, ajanlat, uzenet, r, L, iratok] = await Promise.all([
+        iroda ? mk.irodaNyitottDb(ctx).catch(() => 0) : 0,
+        iroda ? mk.hivasok(ctx).then(l => l.length).catch(() => 0) : 0,
+        iroda ? require("./ajanlat").nyitottDb(ctx) : 0,
+        beerkezo(ctx, { csakSzam: true }),
+        db.query(`
+            SELECT (SELECT COUNT(*)::int FROM crm_feladatok x WHERE ${t} AND ${sajat} AND x.kesz IS NULL AND x.hatarido::date <= ${T.MOST}::date) AS feladat,
+                   (SELECT COUNT(*)::int FROM crm_megtekintesek x WHERE ${t} AND ${sajat} AND x.statusz = 'tervezett' AND x.kezdet::date = ${T.MOST}::date) AS ma,
+                   (SELECT COUNT(*)::int FROM crm_megtekintesek x WHERE ${t} AND ${sajat} AND x.statusz = 'tervezett' AND ${T.VEGE.replace(/\bm\./g, "x.")} < ${T.MOST}) AS eredmeny`, p),
+        db.query(`SELECT x.szerepek, x.allapot, jsonb_build_object('lepes', x.folyamat->>'lepes') AS folyamat FROM crm_ugyfelek x WHERE ${t} AND ${sajat}`, p),
+        bekuldottIratok(ctx)
+    ]);
+    const a = allas(L.rows);
+    return { varnak: keres + hivas + ajanlat + uzenet + iratok.length, keres, hivas, ajanlat, uzenet, irat: iratok.length, teendo: r.rows[0].feladat + r.rows[0].eredmeny, naptar_ma: r.rows[0].ma, vevok: a.vevo_db, eladok: a.elado_db };
 }
 
 // ===================== ÜGYFELEK =====================
 
+// Keresés: minden beírt szónak egyeznie kell valamivel (név, e-mail, cím, jegyzet, címke,
+// a hozzá tartozó ingatlan címe) – ékezet nélkül is; számoknál a telefonszám, IP-123: a hirdetés
+function keresSql(q, p) {
+    const kod = String(q).trim().match(/^(?:ip[-\s]?|#)(\d{1,7})$/i);
+    if (kod) { p.push(Number(kod[1])); return `EXISTS (SELECT 1 FROM crm_ugyfel_ingatlan k WHERE k.ugyfel_id = u.id AND k.ingatlan_id = $${p.length})`; }
+    if (/^[\d\s+()/.-]+$/.test(String(q).trim())) {
+        const v = telVege(q);
+        if (!v) return "TRUE";
+        p.push(`%${v}%`);
+        return `(${sqlSzamjegy("u.telefon")} LIKE $${p.length} OR ${sqlSzamjegy("u.telefon2")} LIKE $${p.length})`;
+    }
+    return "(" + norm(q).split(" ").filter(Boolean).slice(0, 6).map(szo => {
+        p.push(minta(szo));
+        const n = `$${p.length}`;
+        return `(${sqlNorm("u.nev")} LIKE ${n} OR ${sqlNorm("u.email")} LIKE ${n} OR ${sqlNorm("u.cim")} LIKE ${n} OR ${sqlNorm("u.jegyzet")} LIKE ${n} OR ${sqlNorm("u.cimkek::text")} LIKE ${n}
+            OR EXISTS (SELECT 1 FROM crm_ugyfel_ingatlan k JOIN ingatlanok i ON i.id = k.ingatlan_id WHERE k.ugyfel_id = u.id AND k.szerep = 'tulajdonos'
+                       AND (${sqlNorm("i.cim")} LIKE ${n} OR ${sqlNorm("i.iroda_ref")} LIKE ${n})))`;
+    }).join(" AND ") + ")";
+}
+
+const HIDEG_NAP = 14;
+const hideg = u => (Date.now() - new Date(u.utolso_kapcsolat || u.created_at).getTime()) >= HIDEG_NAP * 86400000;
+
+// q: { kor: vevo | elado (üres = mindenki), q, allapot (fázis / szakasz), fokusz: most | lepes | hideg,
+//      szerep, felelos, cimke, rend: teendo | friss | kapcsolat | uj | nev, db }
 async function ugyfelLista(ctx, q = {}) {
+    const kor = ["vevo", "elado"].includes(q.kor) ? q.kor : null;
     const p = [];
     const felt = [terSql(ctx, "u", p), lathatoSql(ctx, "u", p)];
-    if (q.q) {
-        p.push(`%${String(q.q).trim().toLowerCase()}%`);
-        felt.push(`(LOWER(u.nev) LIKE $${p.length} OR LOWER(COALESCE(u.email,'')) LIKE $${p.length} OR REGEXP_REPLACE(COALESCE(u.telefon,''), '[^0-9+]', '', 'g') LIKE REGEXP_REPLACE($${p.length}, '[^0-9+%]', '', 'g') OR LOWER(COALESCE(u.jegyzet,'')) LIKE $${p.length})`);
-    }
-    // A gyors szűrők darabszáma (a kereső és a jogosultság szerint)
-    const NYIT = `u.allapot = ANY(ARRAY['uj','kapcsolat','aktiv','targyalas'])`;
-    const fk = await db.query(`
-        SELECT COUNT(*) FILTER (WHERE ${NYIT} AND NOT EXISTS (SELECT 1 FROM crm_feladatok f WHERE f.ugyfel_id = u.id AND f.kesz IS NULL)
-                 AND NOT EXISTS (SELECT 1 FROM crm_megtekintesek m WHERE m.ugyfel_id = u.id AND m.statusz = 'tervezett' AND m.kezdet >= (NOW() AT TIME ZONE 'Europe/Bucharest') - INTERVAL '3 hours'))::int AS lepes,
-               COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM crm_feladatok f WHERE f.ugyfel_id = u.id AND f.kesz IS NULL AND f.hatarido < (NOW() AT TIME ZONE 'Europe/Bucharest')))::int AS kesik,
-               COUNT(*) FILTER (WHERE ${NYIT} AND COALESCE(u.utolso_kapcsolat, u.created_at) < NOW() - INTERVAL '14 days')::int AS hideg
-        FROM crm_ugyfelek u WHERE ${felt.join(" AND ")}`, p);
-    // Gyors szűrők (a lista fölötti gombok): teendő nélküli, késő feladatú, rég nem keresett
-    if (q.fokusz === "lepes") felt.push(`u.allapot = ANY(ARRAY['uj','kapcsolat','aktiv','targyalas'])
-        AND NOT EXISTS (SELECT 1 FROM crm_feladatok f WHERE f.ugyfel_id = u.id AND f.kesz IS NULL)
-        AND NOT EXISTS (SELECT 1 FROM crm_megtekintesek m WHERE m.ugyfel_id = u.id AND m.statusz = 'tervezett' AND m.kezdet >= (NOW() AT TIME ZONE 'Europe/Bucharest') - INTERVAL '3 hours')`);
-    else if (q.fokusz === "kesik") felt.push(`EXISTS (SELECT 1 FROM crm_feladatok f WHERE f.ugyfel_id = u.id AND f.kesz IS NULL AND f.hatarido < (NOW() AT TIME ZONE 'Europe/Bucharest'))`);
-    else if (q.fokusz === "hideg") felt.push(`u.allapot = ANY(ARRAY['uj','kapcsolat','aktiv','targyalas']) AND COALESCE(u.utolso_kapcsolat, u.created_at) < NOW() - INTERVAL '14 days'`);
+    if (String(q.q || "").trim()) felt.push(keresSql(q.q, p));
     if (SZEREPEK.includes(q.szerep)) { p.push(JSON.stringify([q.szerep])); felt.push(`u.szerepek @> $${p.length}::jsonb`); }
     if (q.felelos === "nincs") felt.push("u.felelos_id IS NULL");
     else if (szam(q.felelos)) { p.push(Number(q.felelos)); felt.push(`u.felelos_id = $${p.length}`); }
     if (q.cimke) { p.push(JSON.stringify([String(q.cimke)])); felt.push(`u.cimkek @> $${p.length}::jsonb`); }
-    // Fázisonkénti darabszám (a fázis-fülekhez) – minden szűrővel, kivéve magát a fázist
-    const szamok = await db.query(`SELECT u.allapot, COUNT(*)::int AS n FROM crm_ugyfelek u WHERE ${felt.join(" AND ")} GROUP BY 1`, p);
-    if (q.allapot === "nyitott") { p.push(NYITOTT); felt.push(`u.allapot = ANY($${p.length})`); }
-    else if (q.allapot === "lezart") felt.push(`u.allapot IN ('elvesztett', 'inaktiv')`);
-    else if (ALLAPOTOK.includes(q.allapot)) { p.push(q.allapot); felt.push(`u.allapot = $${p.length}`); }
 
+    const r = await db.query(`SELECT ${UGYFEL_MEZOK} FROM crm_ugyfelek u LEFT JOIN users us ON us.id = u.felelos_id
+        WHERE ${felt.join(" AND ")} ORDER BY u.updated_at DESC LIMIT 2000`, p);
+
+    const ez = u => kor === "vevo" ? T.vevoE(u) : kor === "elado" ? T.eladoE(u) : true;
+    const L = r.rows.filter(ez);
+    await T.bovit(ctx, L, kor);
+
+    // fázis (vevő) vagy szakasz (eladó)
+    const fazis = u => kor === "elado" ? u.szakasz : u.allapot;
+    const nyitott = u => kor === "elado" ? T.SZAKASZOK.includes(u.szakasz) : NYITOTT.includes(u.allapot);
+    const FOK = { most: u => nyitott(u) && u.csoport === "most", lepes: u => nyitott(u) && u.csoport === "nincs", hideg: u => nyitott(u) && hideg(u) };
+    const fokusz = Object.fromEntries(Object.entries(FOK).map(([k, f]) => [k, L.filter(f).length]));
+
+    const S = FOK[q.fokusz] ? L.filter(FOK[q.fokusz]) : L;
+    const fazisok = {};
+    S.forEach(u => { fazisok[fazis(u)] = (fazisok[fazis(u)] || 0) + 1; });
+
+    const a = String(q.allapot || "");
+    let ki = S;
+    if (a === "nyitott") ki = S.filter(nyitott);
+    else if (a === "lezart") ki = S.filter(u => ["elvesztett", "inaktiv"].includes(u.allapot));
+    else if (a && fazisok[a] !== undefined) ki = S.filter(u => fazis(u) === a);
+    else if (ALLAPOTOK.includes(a) || [...T.SZAKASZOK, "lezarva", "vissza"].includes(a)) ki = [];
+
+    const REND = { most: 0, nincs: 1, terv: 2, kesz: 3 };
+    const kapcsolat = u => new Date(u.utolso_kapcsolat || u.created_at).getTime();
     const rend = {
-        friss: "u.updated_at DESC",
-        nev: "LOWER(u.nev)",
-        kapcsolat: "COALESCE(u.utolso_kapcsolat, u.created_at) ASC",
-        uj: "u.created_at DESC"
-    }[q.rend] || "u.updated_at DESC";
-
-    const r = await db.query(`
-        SELECT u.id, u.nev, u.telefon, u.email, u.szerepek, u.allapot, u.forras, u.cimkek, u.igeny,
-               u.felelos_id, COALESCE(us.nev, us.felhasznalonev) AS felelos_nev,
-               u.utolso_kapcsolat, u.created_at, u.updated_at,
-               (SELECT to_char(MIN(f.hatarido), 'YYYY-MM-DD"T"HH24:MI') FROM crm_feladatok f WHERE f.ugyfel_id = u.id AND f.kesz IS NULL) AS kov_feladat,
-               (SELECT f.cim FROM crm_feladatok f WHERE f.ugyfel_id = u.id AND f.kesz IS NULL ORDER BY f.hatarido NULLS LAST LIMIT 1) AS kov_feladat_cim,
-               (SELECT to_char(m.kezdet, 'YYYY-MM-DD"T"HH24:MI') FROM crm_megtekintesek m WHERE m.ugyfel_id = u.id AND m.statusz = 'tervezett'
-                  AND m.kezdet >= (NOW() AT TIME ZONE 'Europe/Bucharest') - INTERVAL '3 hours' ORDER BY m.kezdet LIMIT 1) AS kov_megt,
-               (SELECT COALESCE(m.tipus, 'megtekintes') FROM crm_megtekintesek m WHERE m.ugyfel_id = u.id AND m.statusz = 'tervezett'
-                  AND m.kezdet >= (NOW() AT TIME ZONE 'Europe/Bucharest') - INTERVAL '3 hours' ORDER BY m.kezdet LIMIT 1) AS kov_megt_tipus,
-               (SELECT COALESCE(i.cim, m.hely) FROM crm_megtekintesek m LEFT JOIN ingatlanok i ON i.id = m.ingatlan_id WHERE m.ugyfel_id = u.id AND m.statusz = 'tervezett'
-                  AND m.kezdet >= (NOW() AT TIME ZONE 'Europe/Bucharest') - INTERVAL '3 hours' ORDER BY m.kezdet LIMIT 1) AS kov_megt_cim,
-               (SELECT i.cim FROM crm_ugyfel_ingatlan k JOIN ingatlanok i ON i.id = k.ingatlan_id WHERE k.ugyfel_id = u.id ORDER BY (k.szerep = 'tulajdonos') DESC, k.created_at DESC LIMIT 1) AS elso_ingatlan,
-               (SELECT COUNT(*)::int FROM crm_ugyfel_ingatlan k WHERE k.ugyfel_id = u.id) AS ingatlan_db
-        FROM crm_ugyfelek u LEFT JOIN users us ON us.id = u.felelos_id
-        WHERE ${felt.join(" AND ")}
-        ORDER BY ${rend} LIMIT 500`, p);
+        teendo: (x, y) => REND[x.csoport] - REND[y.csoport] || ((y.teendo || {}).suly || 0) - ((x.teendo || {}).suly || 0)
+            || String((x.kov && x.kov.ido) || "9").localeCompare(String((y.kov && y.kov.ido) || "9")) || kapcsolat(x) - kapcsolat(y),
+        friss: (x, y) => new Date(y.updated_at) - new Date(x.updated_at),
+        nev: (x, y) => String(x.nev).localeCompare(String(y.nev), "hu"),
+        kapcsolat: (x, y) => kapcsolat(x) - kapcsolat(y),
+        uj: (x, y) => new Date(y.created_at) - new Date(x.created_at)
+    }[q.rend];
+    if (rend) ki = [...ki].sort(rend);
 
     // a térség címkéi (a szűrőhöz)
     const cp = [];
     const c = await db.query(`SELECT DISTINCT jsonb_array_elements_text(u.cimkek) AS c FROM crm_ugyfelek u WHERE ${terSql(ctx, "u", cp)} AND ${lathatoSql(ctx, "u", cp)} ORDER BY 1 LIMIT 60`, cp);
 
-    return { ugyfelek: r.rows, cimkek: c.rows.map(x => x.c), fazisok: Object.fromEntries(szamok.rows.map(x => [x.allapot, x.n])), fokusz: fk.rows[0] };
+    const db_ = Math.min(2000, Math.max(1, Number(q.db) || 500));
+    return {
+        ugyfelek: ki.slice(0, db_).map(u => ({ ...u, kapcs: (u.kapcs || []).filter(k => k.kapcs !== "elvetve").slice(0, 3), kapcs_db: (u.kapcs || []).filter(k => k.kapcs !== "elvetve").length })),
+        ossz: ki.length, cimkek: c.rows.map(x => x.c), fazisok, fokusz,
+        // keresésnél: hány találat van a másik listában
+        masik: kor && q.q ? r.rows.filter(u => !ez(u)).length : 0
+    };
 }
 
 // Van-e már ilyen ügyfél (e-mail vagy telefon alapján) – figyelmeztetéshez
@@ -334,10 +392,14 @@ async function ugyfelMent(ctx, id, b) {
             [ctx.irodaId, felelos, szam(b.user_id), mezo.nev, mezo.telefon, mezo.email, mezo.szerepek, mezo.allapot, mezo.forras, mezo.cimkek, mezo.igeny, mezo.jegyzet, ctx.userId,
              mezo.telefon2, mezo.cim, mezo.kapcsolat_mod, mezo.hozzajarulas]);
         await naploz(r.rows[0].id, ctx.userId, "rendszer", "letrehozva");
+        // eladónál a hozzá tartozó hirdetés, és az első teendő (pl. „Visszahívni holnap 10-kor”)
+        if (szam(b.ingatlan_id)) await ingatlanKapcsol(ctx, r.rows[0].id, { ingatlan_id: b.ingatlan_id, szerep: b.ingatlan_szerep });
+        if (b.feladat && b.feladat.cim) await feladatMent(ctx, null, { ...b.feladat, ugyfel_id: r.rows[0].id, felelos_id: ctx.vezeto ? felelos : null });
         return ugyfel(ctx, r.rows[0].id);
     }
 
     const regi = await ugyfelJog(ctx, id);
+    if (b.allapot === undefined) mezo.allapot = regi.allapot;
     let felelos = regi.felelos_id;
     if (b.felelos_id !== undefined && ctx.vezeto) felelos = b.felelos_id === "" || b.felelos_id === null ? null : await felelosOk(ctx, b.felelos_id);
     await db.query(`
@@ -347,8 +409,16 @@ async function ugyfelMent(ctx, id, b) {
         [regi.id, mezo.nev, mezo.telefon, mezo.email, mezo.szerepek, mezo.allapot, mezo.forras, mezo.cimkek, mezo.igeny, mezo.jegyzet, felelos,
          mezo.telefon2, mezo.cim, mezo.kapcsolat_mod, mezo.hozzajarulas]);
     if (regi.allapot !== mezo.allapot) await naploz(regi.id, ctx.userId, "rendszer", `allapot:${regi.allapot}>${mezo.allapot}`);
-    if (regi.felelos_id !== felelos) await naploz(regi.id, ctx.userId, "rendszer", `felelos:${felelos || ""}`);
+    if (regi.felelos_id !== felelos) {
+        await feladatokAtadasa(regi, felelos);
+        await naploz(regi.id, ctx.userId, "rendszer", `felelos:${felelos || ""}`);
+    }
     return ugyfel(ctx, regi.id);
+}
+
+// Más munkatárshoz kerül az ügyfél: a nyitott feladatai is vele mennek
+async function feladatokAtadasa(u, felelos) {
+    await db.query("UPDATE crm_feladatok SET felelos_id = $2 WHERE ugyfel_id = $1 AND kesz IS NULL AND (felelos_id IS NULL OR felelos_id = $3)", [u.id, felelos, u.felelos_id]);
 }
 
 // Gyors módosítás: állapot vagy felelős
@@ -366,8 +436,7 @@ async function ugyfelValt(ctx, id, b) {
         const f = b.felelos_id === "" || b.felelos_id === null ? null : await felelosOk(ctx, b.felelos_id);
         if (f !== regi.felelos_id) {
             await db.query("UPDATE crm_ugyfelek SET felelos_id = $2, updated_at = NOW() WHERE id = $1", [regi.id, f]);
-            // a nyitott feladatai is átkerülnek
-            await db.query("UPDATE crm_feladatok SET felelos_id = $2 WHERE ugyfel_id = $1 AND kesz IS NULL AND (felelos_id IS NULL OR felelos_id = $3)", [regi.id, f, regi.felelos_id]);
+            await feladatokAtadasa(regi, f);
             await naploz(regi.id, ctx.userId, "rendszer", `felelos:${f || ""}`);
         }
     }
@@ -383,25 +452,34 @@ async function ugyfelTorol(ctx, id) {
 
 async function ugyfel(ctx, id) {
     const u = await ugyfelJog(ctx, id);
-    const fel = u.felelos_id ? (await db.query("SELECT COALESCE(nev, felhasznalonev) AS nev FROM users WHERE id = $1", [u.felelos_id])).rows[0] : null;
-    const tev = await db.query(`
-        SELECT t.*, COALESCE(us.nev, us.felhasznalonev) AS user_nev, i.cim AS ingatlan_cim
-        FROM crm_tevekenysegek t LEFT JOIN users us ON us.id = t.user_id LEFT JOIN ingatlanok i ON i.id = t.ingatlan_id
-        WHERE t.ugyfel_id = $1 ORDER BY t.created_at DESC, t.id DESC LIMIT 300`, [u.id]);
-    const feladatok = await db.query(`
-        SELECT f.*, to_char(f.hatarido, 'YYYY-MM-DD"T"HH24:MI') AS hatarido, COALESCE(us.nev, us.felhasznalonev) AS felelos_nev FROM crm_feladatok f LEFT JOIN users us ON us.id = f.felelos_id
-        WHERE f.ugyfel_id = $1 ORDER BY (f.kesz IS NOT NULL), f.hatarido NULLS LAST, f.id DESC LIMIT 100`, [u.id]);
-    const ingatlanok = await db.query(`
-        SELECT k.szerep, k.allapot AS kapcs_allapot, k.created_at AS kapcs_ido, i.id, i.cim, i.ar, i.nm, i.szobak, i.tipus, i.ugylet, i.varos, i.kerulet, i.statusz, i.eladva, i.kulso_kepek, i.iroda_id
-        FROM crm_ugyfel_ingatlan k JOIN ingatlanok i ON i.id = k.ingatlan_id
-        WHERE k.ugyfel_id = $1 ORDER BY k.created_at DESC`, [u.id]);
-    const megt = await db.query(`${MEGT_SELECT} WHERE m.ugyfel_id = $1 ORDER BY m.kezdet DESC LIMIT 100`, [u.id]);
-    const iratok = await require("./crmIratok").lista(u.id);
-    const ajanlatok = await db.query(`
-        SELECT a.id, a.osszeg, a.penznem, a.statusz, a.ellen_osszeg, a.created_at, a.ingatlan_id, a.kulso_link, i.cim AS ingatlan_cim
-        FROM ajanlatok a LEFT JOIN ingatlanok i ON i.id = a.ingatlan_id WHERE a.crm_ugyfel_id = $1 ORDER BY a.id DESC LIMIT 50`, [u.id]);
+    const [fel, tev, feladatok, ingatlanok, megt, iratok, ajanlatok] = await Promise.all([
+        u.felelos_id ? db.query("SELECT COALESCE(nev, felhasznalonev) AS nev FROM users WHERE id = $1", [u.felelos_id]).then(r => r.rows[0]) : null,
+        db.query(`
+            SELECT t.*, COALESCE(us.nev, us.felhasznalonev) AS user_nev, i.cim AS ingatlan_cim
+            FROM crm_tevekenysegek t LEFT JOIN users us ON us.id = t.user_id LEFT JOIN ingatlanok i ON i.id = t.ingatlan_id
+            WHERE t.ugyfel_id = $1 ORDER BY t.created_at DESC, t.id DESC LIMIT 300`, [u.id]),
+        db.query(`${FELADAT_SELECT} WHERE f.ugyfel_id = $1 ORDER BY (f.kesz IS NOT NULL), f.hatarido NULLS LAST, f.id DESC LIMIT 100`, [u.id]),
+        db.query(`
+            SELECT k.szerep, k.allapot AS kapcs_allapot, k.created_at AS kapcs_ido, i.id, i.cim, i.ar, i.nm, i.szobak, i.tipus, i.ugylet, i.varos, i.kerulet, i.statusz, i.eladva, i.kulso_kepek, i.iroda_id,
+                   ${KEP_ID},
+                   (SELECT json_build_object('ido', ${T.IDO("m.kezdet")}, 'erdeklodes', m.erdeklodes, 'visszajelzes', m.visszajelzes) FROM crm_megtekintesek m
+                     WHERE m.ugyfel_id = k.ugyfel_id AND m.ingatlan_id = i.id AND m.statusz = 'megtortent' ORDER BY m.kezdet DESC LIMIT 1) AS latta
+            FROM crm_ugyfel_ingatlan k JOIN ingatlanok i ON i.id = k.ingatlan_id
+            WHERE k.ugyfel_id = $1 ORDER BY CASE k.allapot WHEN 'ajanlat' THEN 1 WHEN 'megtekintes' THEN 2 WHEN 'kuldve' THEN 3 WHEN 'uj' THEN 4 ELSE 5 END, k.created_at DESC`, [u.id]),
+        db.query(`${MEGT_SELECT} WHERE m.ugyfel_id = $1 ORDER BY m.kezdet DESC LIMIT 100`, [u.id]),
+        require("./crmIratok").lista(u.id),
+        db.query(`
+            SELECT a.id, a.nev, a.osszeg, a.penznem, a.statusz, a.ellen_osszeg, a.created_at, a.ingatlan_id, a.kulso_link, a.uzenet, a.finanszirozas, a.hitel_elobiralat, i.cim AS ingatlan_cim, i.ar AS ingatlan_ar
+            FROM ajanlatok a LEFT JOIN ingatlanok i ON i.id = a.ingatlan_id WHERE a.crm_ugyfel_id = $1 ORDER BY a.id DESC LIMIT 50`, [u.id])
+    ]);
+    const [b] = await T.bovit(ctx, [{ ...u }]);
+    // Az eladó oldalán: kik érdeklődnek az ingatlana(i) iránt
+    const sajatok = ingatlanok.rows.filter(x => x.szerep === "tulajdonos").map(x => x.id);
     return {
         ...u,
+        teendo: b.teendo, kov: b.kov, csoport: b.csoport, szakasz: b.szakasz,
+        ingatlanai: b.ingatlanai || [],
+        vevok: sajatok.length ? await ingatlanVevok(ctx, sajatok) : [],
         iratok,
         ajanlatok: ajanlatok.rows.map(x => ({ ...x, osszeg: Number(x.osszeg), ellen_osszeg: x.ellen_osszeg === null ? null : Number(x.ellen_osszeg) })),
         megtekintesek: megt.rows,
@@ -409,47 +487,86 @@ async function ugyfel(ctx, id) {
         tevekenysegek: tev.rows,
         feladatok: feladatok.rows,
         ingatlanok: ingatlanok.rows,
-        illeszkedo: u.igeny ? await illeszkedo(ctx, u) : []
+        illeszkedo: u.igeny && T.vevoE(u) ? await illeszkedo(ctx, u) : []
     };
 }
 
+const KEP_ID = "(SELECT kk.id FROM ingatlan_kepek kk WHERE kk.ingatlan_id = i.id ORDER BY kk.sorrend, kk.id LIMIT 1) AS kep_id";
+
 // A keresési igényhez illeszkedő ingatlanok: az iroda saját aktív hirdetései
-// (az oldal CRM-jében az összes aktív hirdetés). A már kapcsolt ingatlanok nélkül.
+// (az oldal CRM-jében az összes aktív hirdetés). A már szóba jött ingatlanok nélkül.
 async function illeszkedo(ctx, u) {
-    const i = u.igeny || {};
     const p = [u.id];
-    const felt = ["i.statusz = 'aktiv'", "COALESCE(i.eladva, false) = false",
+    const felt = ["i.statusz = 'aktiv'", "COALESCE(i.eladva, false) = false", T.illikSql("u", "i"),
         "NOT EXISTS (SELECT 1 FROM crm_ugyfel_ingatlan k WHERE k.ugyfel_id = $1 AND k.ingatlan_id = i.id)"];
     if (ctx.irodaId !== null) { p.push(ctx.irodaId); felt.push(`i.iroda_id = $${p.length}`); }
-    if (i.ugylet) { p.push(i.ugylet); felt.push(`i.ugylet = $${p.length}`); }
-    if (i.tipus) { p.push(i.tipus); felt.push(`i.tipus = $${p.length}`); }
-    if (i.varos) { p.push(i.varos.toLowerCase()); felt.push(`LOWER(i.varos) = $${p.length}`); }
-    if (i.kerulet) { p.push(`%${i.kerulet.toLowerCase()}%`); felt.push(`LOWER(COALESCE(i.kerulet,'')) LIKE $${p.length}`); }
-    if (i.ar_min) { p.push(i.ar_min); felt.push(`i.ar >= $${p.length}`); }
-    if (i.ar_max) { p.push(i.ar_max); felt.push(`i.ar <= $${p.length}`); }
-    if (i.szoba_min) { p.push(i.szoba_min); felt.push(`COALESCE(i.szobak, 0) >= $${p.length}`); }
-    if (i.nm_min) { p.push(i.nm_min); felt.push(`COALESCE(i.nm, 0) >= $${p.length}`); }
-    if (p.length < 2 + (ctx.irodaId !== null ? 1 : 0)) return [];      // üres igény: nincs mit keresni
-    felt.push(sajatHirdetesSql(ctx, "i", p));
+    felt.push(T.sajatHirdetesSql(ctx, "i", p));
     const r = await db.query(`
-        SELECT i.id, i.cim, i.ar, i.nm, i.szobak, i.tipus, i.ugylet, i.varos, i.kerulet, i.kulso_kepek, i.created_at
-        FROM ingatlanok i WHERE ${felt.join(" AND ")} ORDER BY i.created_at DESC LIMIT 12`, p);
+        SELECT i.id, i.cim, i.ar, i.nm, i.szobak, i.tipus, i.ugylet, i.varos, i.kerulet, i.kulso_kepek, i.created_at, ${KEP_ID}
+        FROM crm_ugyfelek u, ingatlanok i WHERE u.id = $1 AND ${felt.join(" AND ")} ORDER BY i.created_at DESC LIMIT 12`, p);
     return r.rows;
+}
+
+// Fordítva: kik keresnek ilyet az ügyfelek közül (új hirdetésnél: kiknek ajánlható azonnal)
+async function illeszkedoVevok(ctx, ingatlanId) {
+    if (ctx.irodaId === null) return [];
+    const p = [Number(ingatlanId) || 0];
+    const r = await db.query(`
+        SELECT u.id, u.nev, u.telefon, u.email, u.igeny, u.allapot, u.utolso_kapcsolat, u.felelos_id, COALESCE(us.nev, us.felhasznalonev) AS felelos_nev
+        FROM crm_ugyfelek u JOIN ingatlanok i ON i.id = $1 LEFT JOIN users us ON us.id = u.felelos_id
+        WHERE ${terSql(ctx, "u", p)} AND ${lathatoSql(ctx, "u", p)} AND u.allapot IN ('uj', 'kapcsolat', 'aktiv', 'targyalas')
+          AND i.statusz = 'aktiv' AND COALESCE(i.eladva, false) = false AND ${T.illikSql("u", "i")}
+          AND NOT EXISTS (SELECT 1 FROM crm_ugyfel_ingatlan k WHERE k.ugyfel_id = u.id AND k.ingatlan_id = i.id)
+        ORDER BY u.utolso_kapcsolat DESC NULLS LAST LIMIT 30`, p);
+    return r.rows;
+}
+
+// Az ingatlan(ok) érdeklődői: ki hol tart, mikor látta, mennyire érdekli, ajánlata, következő lépése
+async function ingatlanVevok(ctx, ids) {
+    const p = [ids];
+    const r = await db.query(`
+        SELECT k.ingatlan_id, k.allapot AS kapcs_allapot, k.created_at AS kapcs_ido, ${UGYFEL_MEZOK},
+               (SELECT json_build_object('ido', ${T.IDO("m.kezdet")}, 'erdeklodes', m.erdeklodes, 'visszajelzes', m.visszajelzes) FROM crm_megtekintesek m
+                 WHERE m.ugyfel_id = u.id AND m.ingatlan_id = k.ingatlan_id AND m.statusz = 'megtortent' ORDER BY m.kezdet DESC LIMIT 1) AS latta,
+               (SELECT json_build_object('id', a.id, 'osszeg', a.osszeg, 'penznem', a.penznem, 'statusz', a.statusz, 'ellen_osszeg', a.ellen_osszeg) FROM ajanlatok a
+                 WHERE a.crm_ugyfel_id = u.id AND a.ingatlan_id = k.ingatlan_id ORDER BY a.id DESC LIMIT 1) AS ajanlat
+        FROM crm_ugyfel_ingatlan k JOIN crm_ugyfelek u ON u.id = k.ugyfel_id LEFT JOIN users us ON us.id = u.felelos_id
+        WHERE k.ingatlan_id = ANY($1::int[]) AND k.szerep <> 'tulajdonos' AND ${terSql(ctx, "u", p)} AND ${lathatoSql(ctx, "u", p)}
+        ORDER BY CASE k.allapot WHEN 'ajanlat' THEN 1 WHEN 'megtekintes' THEN 2 WHEN 'kuldve' THEN 3 WHEN 'uj' THEN 4 ELSE 5 END, k.created_at DESC`, p);
+    await T.bovit(ctx, r.rows, "vevo");
+    return r.rows.map(({ kapcs, folyamat, ...x }) => x);
 }
 
 async function tevekenyseg(ctx, id, b) {
     const u = await ugyfelJog(ctx, id);
     const tipus = TEV_TIPUSOK.includes(b.tipus) && b.tipus !== "rendszer" ? b.tipus : "jegyzet";
-    const szoveg = sz(b.szoveg, 4000);
+    const kimenet = tipus === "hivas" && KIMENET.includes(b.kimenet) ? b.kimenet : null;
+    const szoveg = [kimenet ? `[${kimenet}]` : "", sz(b.szoveg, 3900) || ""].filter(Boolean).join(" ");
     if (!szoveg) throw hibaKod("text_required");
     const ingatlanId = szam(b.ingatlan_id);
-    // kapcsolatfelvételnek számít minden, ami nem belső jegyzet
-    await naploz(u.id, ctx.userId, tipus, szoveg, ingatlanId, tipus !== "jegyzet");
+    // kapcsolatfelvételnek számít minden, ami nem belső jegyzet – és amit tényleg felvettek
+    const beszeltek = tipus !== "jegyzet" && kimenet !== "nem_vette_fel";
+    await naploz(u.id, ctx.userId, tipus, szoveg, ingatlanId, beszeltek);
     // az új ügyfél az első kapcsolattal „kapcsolatban” lesz
-    if (tipus !== "jegyzet" && u.allapot === "uj") {
+    if (beszeltek && u.allapot === "uj") {
         await db.query("UPDATE crm_ugyfelek SET allapot = 'kapcsolat' WHERE id = $1", [u.id]);
         await naploz(u.id, ctx.userId, "rendszer", "allapot:uj>kapcsolat");
     }
+    return { ok: true };
+}
+
+// „Mi történt?” – egy lépésben: a bejegyzés, a vele elvégzett feladatok és hogy mikor keresed újra
+// b: { tipus, kimenet, szoveg, ingatlan_id, kesz: [feladat id], kovetkezo: { cim, ido } }
+async function rogzit(ctx, id, b) {
+    const u = await ugyfelJog(ctx, id);
+    const kesz = (Array.isArray(b.kesz) ? b.kesz : []).map(Number).filter(Boolean).slice(0, 20);
+    const kov = b.kovetkezo && b.kovetkezo.ido ? b.kovetkezo : null;
+    // csak egy típus, szöveg és kimenet nélkül: üres bejegyzés nem kell (de a feladatok és a következő lépés igen)
+    const vanSzoveg = !!sz(b.szoveg, 10) || KIMENET.includes(b.kimenet);
+    if (!vanSzoveg && !kesz.length && !kov) throw hibaKod("text_required");
+    if (vanSzoveg) await tevekenyseg(ctx, u.id, b);
+    for (const f of kesz) await feladatKesz(ctx, f, true).catch(e => { if (e.kod !== "not_found") throw e; });
+    if (kov) await feladatMent(ctx, null, { cim: sz(kov.cim, 200) || u.nev, hatarido: kov.ido, ugyfel_id: u.id, felelos_id: ctx.vezeto ? (u.felelos_id || ctx.userId) : null });
     return { ok: true };
 }
 
@@ -465,15 +582,10 @@ async function tevekenysegTorol(ctx, id, tid) {
 
 // ---------- Kapcsolódó ingatlanok ----------
 
-// Az ügynök (nem vezető) csak a saját hirdetéseit látja: a rá bízottakat és amit ő töltött fel
-function sajatHirdetesSql(ctx, alias, p) {
-    if (ctx.vezeto || ctx.irodaId === null) return "TRUE";
-    p.push(ctx.userId);
-    return `(${alias}.owner_id = $${p.length} OR ${alias}.ugynok_id IN (SELECT a.id FROM iroda_ugynokok a WHERE a.user_id = $${p.length}))`;
-}
+const sajatHirdetesSql = T.sajatHirdetesSql;
 
 async function ingatlanJog(ctx, ingatlanId) {
-    const r = await db.query("SELECT id, iroda_id, cim FROM ingatlanok WHERE id = $1", [Number(ingatlanId) || 0]);
+    const r = await db.query("SELECT id, iroda_id, cim, ugylet, statusz, eladva FROM ingatlanok WHERE id = $1", [Number(ingatlanId) || 0]);
     const i = r.rows[0];
     if (!i) throw hibaKod("listing_not_found", 404);
     // az iroda CRM-jében bármely hirdetés kapcsolható (a vevő más hirdetést is nézhet),
@@ -481,17 +593,42 @@ async function ingatlanJog(ctx, ingatlanId) {
     return i;
 }
 
+// Az ügyfél és egy ingatlan kapcsolata. Csak ezt kell állítani, a többi magától követi:
+//  - a szerep (vevő / eladó) az ügyfélre is rákerül, így a megfelelő listában látszik
+//  - a vevő fázisa: elküldve / megnézte → keres, ajánlatot tett → tárgyal
+//  - az eladás lépése: élő hirdetés → meghirdetve, érdeklődő → érdeklődők, ajánlat → ajánlat
 async function ingatlanKapcsol(ctx, id, b) {
     const u = await ugyfelJog(ctx, id);
     const i = await ingatlanJog(ctx, b.ingatlan_id);
     const szerep = ["erdeklodik", "tulajdonos", "berlo"].includes(b.szerep) ? b.szerep : "erdeklodik";
-    const allapot = KAPCS_ALLAPOT.includes(b.allapot) ? b.allapot : "uj";
+    const regi = (await db.query("SELECT szerep, allapot FROM crm_ugyfel_ingatlan WHERE ugyfel_id = $1 AND ingatlan_id = $2", [u.id, i.id])).rows[0];
+    const allapot = KAPCS_ALLAPOT.includes(b.allapot) ? b.allapot : (regi && regi.szerep === szerep ? regi.allapot : "uj");
     await db.query(`
         INSERT INTO crm_ugyfel_ingatlan (ugyfel_id, ingatlan_id, szerep, allapot) VALUES ($1,$2,$3,$4)
         ON CONFLICT (ugyfel_id, ingatlan_id) DO UPDATE SET szerep = EXCLUDED.szerep, allapot = EXCLUDED.allapot`,
         [u.id, i.id, szerep, allapot]);
-    await naploz(u.id, ctx.userId, "rendszer", `ingatlan:${szerep}:${allapot}`, i.id);
+    if (!regi || regi.allapot !== allapot || regi.szerep !== szerep) await naploz(u.id, ctx.userId, "rendszer", `ingatlan:${szerep}:${allapot}`, i.id);
+
+    const kiado = i.ugylet === "kiado";
+    const szerepek = u.szerepek || [];
+    if (szerep === "tulajdonos") {
+        if (!T.eladoE(u)) await szerepHozzaad(u, kiado ? "berbeado" : "elado");
+        if (i.statusz === "aktiv" && !i.eladva) await T.eladasLep({ ugyfelId: u.id }, "hirdetve", ctx.userId);
+    } else {
+        if (!szerepek.some(x => x === "vevo" || x === "berlo")) await szerepHozzaad(u, kiado ? "berlo" : "vevo");
+        const cel = allapot === "ajanlat" ? "targyalas" : ["kuldve", "megtekintes"].includes(allapot) ? "aktiv" : null;
+        if (cel && NYITOTT.indexOf(cel) > NYITOTT.indexOf(u.allapot) && NYITOTT.includes(u.allapot)) {
+            await db.query("UPDATE crm_ugyfelek SET allapot = $2 WHERE id = $1", [u.id, cel]);
+            await naploz(u.id, ctx.userId, "rendszer", `allapot:${u.allapot}>${cel}`);
+        }
+        if (allapot !== "elvetve") await T.eladasLep({ ingatlanId: i.id }, allapot === "ajanlat" ? "ajanlat" : "megtekintesek", ctx.userId);
+    }
     return { ok: true };
+}
+
+async function szerepHozzaad(u, szerep) {
+    await db.query("UPDATE crm_ugyfelek SET szerepek = COALESCE(szerepek, '[]'::jsonb) || $2::jsonb, updated_at = NOW() WHERE id = $1 AND NOT COALESCE(szerepek, '[]'::jsonb) @> $2::jsonb",
+        [u.id, JSON.stringify([szerep])]);
 }
 
 async function ingatlanLevesz(ctx, id, ingatlanId) {
@@ -500,23 +637,28 @@ async function ingatlanLevesz(ctx, id, ingatlanId) {
     return { ok: true };
 }
 
-// Hirdetés keresése a kapcsoláshoz: előbb a térség saját hirdetései
-async function ingatlanKeres(ctx, q) {
+// Hirdetés keresése a kapcsoláshoz: előbb a térség saját hirdetései (csakSajat: csak azok)
+async function ingatlanKeres(ctx, q, csakSajat = false) {
     const p = [];
     const felt = ["i.statusz <> 'torolve'"];
     const t = String(q || "").trim();
-    if (/^#?\d+$/.test(t)) { p.push(Number(t.replace("#", ""))); felt.push(`i.id = $${p.length}`); }
-    else if (t) { p.push(`%${t.toLowerCase()}%`); felt.push(`(LOWER(COALESCE(i.cim,'')) LIKE $${p.length} OR LOWER(COALESCE(i.kerulet,'')) LIKE $${p.length} OR LOWER(COALESCE(i.iroda_ref,'')) LIKE $${p.length})`); }
+    if (/^(?:ip[-\s]?|#)?\d{1,7}$/i.test(t)) { p.push(Number(t.replace(/\D/g, ""))); felt.push(`i.id = $${p.length}`); }
+    else if (t) { p.push(minta(t)); felt.push(`(${sqlNorm("i.cim")} LIKE $${p.length} OR ${sqlNorm("i.kerulet")} LIKE $${p.length} OR ${sqlNorm("i.iroda_ref")} LIKE $${p.length})`); }
     let sajat = "FALSE";
-    if (ctx.irodaId !== null) { p.push(ctx.irodaId); sajat = `(i.iroda_id = $${p.length} AND ${sajatHirdetesSql(ctx, "i", p)})`; if (!t) felt.push(sajat); }
+    if (ctx.irodaId !== null) { p.push(ctx.irodaId); sajat = `(i.iroda_id = $${p.length} AND ${sajatHirdetesSql(ctx, "i", p)})`; if (!t || csakSajat) felt.push(sajat); }
     const r = await db.query(`
-        SELECT i.id, i.cim, i.ar, i.nm, i.szobak, i.tipus, i.ugylet, i.varos, i.kerulet, i.statusz, (${sajat}) AS sajat
+        SELECT i.id, i.cim, i.ar, i.nm, i.szobak, i.tipus, i.ugylet, i.varos, i.kerulet, i.statusz, i.iroda_ref, i.kulso_kepek, ${KEP_ID}, (${sajat}) AS sajat
         FROM ingatlanok i WHERE ${felt.join(" AND ")}
         ORDER BY (${sajat}) DESC, (i.statusz = 'aktiv') DESC, i.id DESC LIMIT 20`, p);
     return r.rows;
 }
 
 // ===================== FELADATOK =====================
+
+const FELADAT_SELECT = `
+    SELECT f.*, to_char(f.hatarido, 'YYYY-MM-DD"T"HH24:MI') AS hatarido, u.nev AS ugyfel_nev, u.telefon AS ugyfel_telefon, u.szerepek AS ugyfel_szerepek,
+           COALESCE(us.nev, us.felhasznalonev) AS felelos_nev
+    FROM crm_feladatok f LEFT JOIN crm_ugyfelek u ON u.id = f.ugyfel_id LEFT JOIN users us ON us.id = f.felelos_id`;
 
 async function feladatLista(ctx, q = {}) {
     const p = [];
@@ -525,9 +667,9 @@ async function feladatLista(ctx, q = {}) {
     else if (q.felelos === "en") { p.push(ctx.userId); felt.push(`f.felelos_id = $${p.length}`); }
     else if (szam(q.felelos)) { p.push(Number(q.felelos)); felt.push(`f.felelos_id = $${p.length}`); }
     felt.push(q.kesz ? "f.kesz IS NOT NULL" : "f.kesz IS NULL");
-    const r = await db.query(`
-        SELECT f.*, to_char(f.hatarido, 'YYYY-MM-DD"T"HH24:MI') AS hatarido, u.nev AS ugyfel_nev, u.telefon AS ugyfel_telefon, COALESCE(us.nev, us.felhasznalonev) AS felelos_nev
-        FROM crm_feladatok f LEFT JOIN crm_ugyfelek u ON u.id = f.ugyfel_id LEFT JOIN users us ON us.id = f.felelos_id
+    if (q.tol) { p.push(String(q.tol).slice(0, 10)); felt.push(`f.hatarido >= $${p.length}::date`); }
+    if (q.ig) { p.push(String(q.ig).slice(0, 10)); felt.push(`f.hatarido < $${p.length}::date + INTERVAL '1 day'`); }
+    const r = await db.query(`${FELADAT_SELECT}
         WHERE ${felt.join(" AND ")}
         ORDER BY ${q.kesz ? "f.kesz DESC" : "f.hatarido NULLS LAST, f.fontos DESC, f.id"} LIMIT 300`, p);
     return r.rows;
@@ -563,6 +705,14 @@ async function feladatMent(ctx, id, b) {
     const r = await db.query(`UPDATE crm_feladatok SET cim=$2, hatarido=$3, fontos=$4, felelos_id=$5, ugyfel_id=$6 WHERE id=$1 RETURNING *`,
         [f.id, cim, hi, !!b.fontos, felelos, ugyfelId]);
     return r.rows[0];
+}
+
+// Halasztás: csak a határidő változik (a Ma oldalon: holnap / egy hét múlva)
+async function feladatHalaszt(ctx, id, b) {
+    const f = await feladatJog(ctx, id);
+    const ido = idoTisztit(b.hatarido);
+    await db.query("UPDATE crm_feladatok SET hatarido = $2 WHERE id = $1", [f.id, ido]);
+    return { ok: true };
 }
 
 async function feladatKesz(ctx, id, kesz = true, jegyzet = null) {
@@ -704,8 +854,9 @@ const MEGT_SELECT = `
     SELECT m.id, m.iroda_id, m.ugyfel_id, m.ingatlan_id, m.felelos_id, m.hossz_perc, m.hely, m.megjegyzes, m.statusz, m.erdeklodes, m.visszajelzes,
            COALESCE(m.tipus, 'megtekintes') AS tipus,
            to_char(m.kezdet, 'YYYY-MM-DD"T"HH24:MI') AS kezdet,
-           u.nev AS ugyfel_nev, u.telefon AS ugyfel_telefon,
-           i.cim AS ingatlan_cim, i.tipus AS ingatlan_tipus, i.ar AS ingatlan_ar, i.kulso_kepek,
+           u.nev AS ugyfel_nev, u.telefon AS ugyfel_telefon, u.szerepek AS ugyfel_szerepek,
+           ${T.VEGE} < ${T.MOST} AS elmult,
+           i.cim AS ingatlan_cim, i.tipus AS ingatlan_tipus, i.ar AS ingatlan_ar, i.kulso_kepek, ${KEP_ID},
            COALESCE(us.nev, us.felhasznalonev) AS felelos_nev
     FROM crm_megtekintesek m
     LEFT JOIN crm_ugyfelek u ON u.id = m.ugyfel_id
@@ -774,18 +925,19 @@ async function megtMent(ctx, id, b) {
             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
             [ctx.irodaId, u.id, ingatlanId, felelos, kezdet, hossz, hely, sz(b.megjegyzes, 1000), ctx.userId, tipus]);
         if (tipus !== "megtekintes") {
-            // nem megtekintés: az ügyfél nem lesz az ingatlan „érdeklődője”; az eladó ügye a
-            // „Megkeresés” lépésről magától a „Találkozó”-ra lép
-            await naploz(u.id, ctx.userId, tipus === "hivas" ? "hivas" : "talalkozo", `${kezdet.replace("T", " ")}${b.megjegyzes ? " – " + sz(b.megjegyzes, 300) : ""}`, ingatlanId);
-            if (tipus === "talalkozo" || tipus === "online") await db.query(`
-                UPDATE crm_ugyfelek SET folyamat = jsonb_set(jsonb_set(COALESCE(folyamat, '{}'::jsonb), '{lepes}', '"talalkozo"'),
-                       '{datumok}', COALESCE(folyamat->'datumok', '{}'::jsonb) || jsonb_build_object('talalkozo', $2::text))
-                WHERE id = $1 AND szerepek ?| ARRAY['elado','berbeado'] AND COALESCE(folyamat->>'lepes', 'megkereses') = 'megkereses'`, [u.id, kezdet.slice(0, 10)]);
+            // nem megtekintés: az ügyfél nem lesz az ingatlan „érdeklődője”. A tervezett időpont még
+            // nem kapcsolatfelvétel – azt az eredmény rögzítése jegyzi fel.
+            await naploz(u.id, ctx.userId, "rendszer", `ido_terv:${tipus}:${kezdet}`, ingatlanId);
+            // Az eladás lépése az időpont fajtája szerint: találkozó, felmérés, közjegyző
+            const cel = { talalkozo: "talalkozo", online: "talalkozo", felmeres: "felmeres", kozjegyzo: "adasvetel" }[tipus];
+            if (cel) await T.eladasLep(T.eladoE(u) ? { ugyfelId: u.id } : { ingatlanId }, cel, ctx.userId);
             return { id: r.rows[0].id };
         }
         await naploz(u.id, ctx.userId, "rendszer", `megt_terv:${kezdet}`, ingatlanId);
         if (ingatlanId) {
             await db.query(`INSERT INTO crm_ugyfel_ingatlan (ugyfel_id, ingatlan_id, szerep, allapot) VALUES ($1,$2,'erdeklodik','uj') ON CONFLICT DO NOTHING`, [u.id, ingatlanId]);
+            if (!T.vevoE(u)) await szerepHozzaad(u, "vevo");
+            await T.eladasLep({ ingatlanId }, "megtekintesek", ctx.userId);
         }
         if (["uj", "kapcsolat"].includes(u.allapot)) {
             await db.query("UPDATE crm_ugyfelek SET allapot = 'aktiv' WHERE id = $1", [u.id]);
@@ -812,6 +964,11 @@ async function folyamatMent(ctx, id, b) {
         // előre lépve a kihagyott lépések is „megvannak” (mai dátummal); visszalépve a későbbiek dátuma törlődik
         FOLYAMAT_LEPESEK.forEach((k, n) => { if (n <= i) { if (!uj.datumok[k]) uj.datumok[k] = ma; } else delete uj.datumok[k]; });
         await naploz(u.id, ctx.userId, "rendszer", `folyamat:${uj.lepes}>${b.lepes}`);
+        // Lezárva = sikeres ügyfél; ha visszanyitod, újra élő (aki vevő is, annál a két ügy külön él)
+        if (!T.mindketto(u)) {
+            if (b.lepes === "lezarva") await db.query("UPDATE crm_ugyfelek SET allapot = 'nyert' WHERE id = $1", [u.id]);
+            else if (!NYITOTT.includes(u.allapot) || ["uj", "kapcsolat"].includes(u.allapot)) await db.query("UPDATE crm_ugyfelek SET allapot = 'aktiv' WHERE id = $1", [u.id]);
+        }
         uj.lepes = b.lepes;
     }
     if (!uj.datumok.megkereses) uj.datumok.megkereses = u.created_at ? new Date(u.created_at).toISOString().slice(0, 10) : ma;
@@ -837,13 +994,14 @@ async function folyamatMent(ctx, id, b) {
 async function megtEredmeny(ctx, id, b) {
     const m = await megtJog(ctx, id);
     const statusz = MEGT_STATUSZ.includes(b.statusz) ? b.statusz : "megtortent";
-    const erd = statusz === "megtortent" && ERDEKLODES.includes(b.erdeklodes) ? b.erdeklodes : null;
+    const megtekintes = !m.tipus || m.tipus === "megtekintes";
+    const erd = megtekintes && statusz === "megtortent" && ERDEKLODES.includes(b.erdeklodes) ? b.erdeklodes : null;
     const vissza = sz(b.visszajelzes, 2000);
     await db.query("UPDATE crm_megtekintesek SET statusz = $2, erdeklodes = $3, visszajelzes = $4 WHERE id = $1", [m.id, statusz, erd, vissza]);
     if (m.ugyfel_id) {
         if (statusz === "megtortent") {
-            await naploz(m.ugyfel_id, ctx.userId, "megtekintes", [erd ? `[${erd}]` : "", vissza || ""].filter(Boolean).join(" ") || "–", m.ingatlan_id, true);
-            if (m.ingatlan_id) {
+            await naploz(m.ugyfel_id, ctx.userId, megtekintes ? "megtekintes" : m.tipus === "hivas" ? "hivas" : "talalkozo", [erd ? `[${erd}]` : "", vissza || ""].filter(Boolean).join(" ") || "–", m.ingatlan_id, true);
+            if (megtekintes && m.ingatlan_id) {
                 await db.query(`UPDATE crm_ugyfel_ingatlan SET allapot = $3 WHERE ugyfel_id = $1 AND ingatlan_id = $2 AND szerep = 'erdeklodik' AND allapot <> 'ajanlat'`,
                     [m.ugyfel_id, m.ingatlan_id, erd === "nem" ? "elvetve" : "megtekintes"]);
             }
@@ -867,7 +1025,6 @@ async function megtTorol(ctx, id) {
 
 async function ingatlanLista(ctx, q = {}) {
     const p = [];
-    const lp = [];
     // a látható ügyfelek szűrője a belső lekérdezésekhez
     let lathato = "TRUE";
     if (!ctx.vezeto) { p.push(ctx.userId); lathato = `cu.felelos_id = $${p.length}`; }
@@ -878,9 +1035,8 @@ async function ingatlanLista(ctx, q = {}) {
     if (q.statusz === "aktiv") felt.push("i.statusz = 'aktiv' AND COALESCE(i.eladva, false) = false");
     else if (q.statusz === "eladva") felt.push("COALESCE(i.eladva, false) = true");
     else felt.push("i.statusz <> 'torolve'");
-    if (q.q) { p.push(`%${String(q.q).toLowerCase()}%`); felt.push(`(LOWER(COALESCE(i.cim,'')) LIKE $${p.length} OR LOWER(COALESCE(i.kerulet,'')) LIKE $${p.length} OR i.id::text = REPLACE($${p.length}, '%', ''))`); }
+    if (q.q) { p.push(minta(q.q)); felt.push(`(${sqlNorm("i.cim")} LIKE $${p.length} OR ${sqlNorm("i.kerulet")} LIKE $${p.length} OR i.id::text = REPLACE($${p.length}, '%', ''))`); }
     if (szam(q.ugynok)) { p.push(Number(q.ugynok)); felt.push(`i.ugynok_id = $${p.length}`); }
-    void lp;
     const r = await db.query(`
         SELECT i.id, i.cim, i.ar, i.nm, i.szobak, i.tipus, i.ugylet, i.varos, i.kerulet, i.statusz, i.eladva, i.kulso_kepek, i.ugynok_id,
                (SELECT k.id FROM ingatlan_kepek k WHERE k.ingatlan_id = i.id ORDER BY k.sorrend, k.id LIMIT 1) AS kep_id,
@@ -892,7 +1048,7 @@ async function ingatlanLista(ctx, q = {}) {
                (SELECT string_agg(cu.nev, ', ') FROM crm_ugyfel_ingatlan k JOIN crm_ugyfelek cu ON cu.id = k.ugyfel_id
                  WHERE k.ingatlan_id = i.id AND k.szerep = 'tulajdonos' AND ${lathato}) AS tulajdonos,
                -- az eladó (tulajdonos) és a vevők (érdeklődők) a kártyához: ki hol tart ennél az ingatlannál
-               (SELECT json_build_object('id', cu.id, 'nev', cu.nev, 'telefon', cu.telefon) FROM crm_ugyfel_ingatlan k JOIN crm_ugyfelek cu ON cu.id = k.ugyfel_id
+               (SELECT json_build_object('id', cu.id, 'nev', cu.nev, 'telefon', cu.telefon, 'allapot', cu.allapot, 'szerepek', cu.szerepek, 'folyamat', cu.folyamat) FROM crm_ugyfel_ingatlan k JOIN crm_ugyfelek cu ON cu.id = k.ugyfel_id
                  WHERE k.ingatlan_id = i.id AND k.szerep = 'tulajdonos' AND ${lathato} ORDER BY k.created_at LIMIT 1) AS tulaj,
                (SELECT json_agg(vv ORDER BY vv.sor, vv.ido DESC) FROM (
                    SELECT cu.id, cu.nev, k.allapot AS kapcs, cu.allapot, k.created_at AS ido,
@@ -915,6 +1071,7 @@ async function ingatlanLista(ctx, q = {}) {
 async function ingatlanReszlet(ctx, ingatlanId) {
     const i = (await db.query(`
         SELECT i.id, i.cim, i.ar, i.nm, i.szobak, i.tipus, i.ugylet, i.varos, i.kerulet, i.statusz, i.eladva, i.kulso_kepek, i.iroda_id, i.ugynok_id,
+               i.created_at, i.iroda_mappa, i.iroda_megjegyzes, i.ellenorzott,
                (SELECT k.id FROM ingatlan_kepek k WHERE k.ingatlan_id = i.id ORDER BY k.sorrend, k.id LIMIT 1) AS kep_id, i.iroda_ref,
                ag.nev AS ugynok_nev, ag.telefon AS ugynok_telefon
         FROM ingatlanok i LEFT JOIN iroda_ugynokok ag ON ag.id = i.ugynok_id WHERE i.id = $1`, [Number(ingatlanId) || 0])).rows[0];
@@ -926,26 +1083,28 @@ async function ingatlanReszlet(ctx, ingatlanId) {
         if (!ok.rowCount) throw hibaKod("not_found", 404);
     }
     const p = [i.id];
-    const t = terSql(ctx, "u", p);
-    const l = lathatoSql(ctx, "u", p);
-    const ugyfelek = await db.query(`
-        SELECT u.id, u.nev, u.telefon, u.email, u.allapot, u.felelos_id, COALESCE(us.nev, us.felhasznalonev) AS felelos_nev,
-               k.szerep, k.allapot AS kapcs_allapot, k.created_at AS kapcs_ido, u.folyamat, u.szerepek,
-               (SELECT to_char(MAX(m.kezdet), 'YYYY-MM-DD"T"HH24:MI') FROM crm_megtekintesek m WHERE m.ugyfel_id = u.id AND m.ingatlan_id = $1 AND m.statusz = 'megtortent') AS utolso_megt
-        FROM crm_ugyfel_ingatlan k JOIN crm_ugyfelek u ON u.id = k.ugyfel_id LEFT JOIN users us ON us.id = u.felelos_id
-        WHERE k.ingatlan_id = $1 AND ${t} AND ${l}
-        ORDER BY (k.szerep = 'tulajdonos') DESC, (k.allapot = 'elvetve'), k.created_at DESC`, p);
     const mp = [i.id];
     const mt = terSql(ctx, "m", mp);
     let ml = "TRUE";
     if (!ctx.vezeto) { mp.push(ctx.userId); ml = `(m.felelos_id = $${mp.length} OR u.felelos_id = $${mp.length})`; }
-    const megt = await db.query(`${MEGT_SELECT} WHERE m.ingatlan_id = $1 AND ${mt} AND ${ml} ORDER BY m.kezdet DESC LIMIT 100`, mp);
-    // Ajánlatok erre az ingatlanra (az iroda CRM-jében; az oldal CRM-jében nincs)
-    const ajanlatok = ctx.irodaId !== null ? (await db.query(`
-        SELECT a.id, a.nev, a.osszeg, a.penznem, a.statusz, a.ellen_osszeg, a.created_at, a.crm_ugyfel_id
-        FROM ajanlatok a WHERE a.ingatlan_id = $1 AND a.iroda_id = $2 ORDER BY a.created_at DESC LIMIT 50`, [i.id, ctx.irodaId])).rows
-        .map(a => ({ ...a, osszeg: Number(a.osszeg), ellen_osszeg: a.ellen_osszeg === null ? null : Number(a.ellen_osszeg) })) : [];
-    return { ingatlan: i, ugyfelek: ugyfelek.rows, megtekintesek: megt.rows, ajanlatok };
+    const [tulaj, vevok, megt, ajanlatok, illik] = await Promise.all([
+        db.query(`SELECT k.szerep, k.allapot AS kapcs_allapot, ${UGYFEL_MEZOK} FROM crm_ugyfel_ingatlan k JOIN crm_ugyfelek u ON u.id = k.ugyfel_id LEFT JOIN users us ON us.id = u.felelos_id
+            WHERE k.ingatlan_id = $1 AND k.szerep = 'tulajdonos' AND ${terSql(ctx, "u", p)} AND ${lathatoSql(ctx, "u", p)} ORDER BY k.created_at`, p),
+        ingatlanVevok(ctx, [i.id]),
+        db.query(`${MEGT_SELECT} WHERE m.ingatlan_id = $1 AND ${mt} AND ${ml} ORDER BY m.kezdet DESC LIMIT 100`, mp),
+        // Ajánlatok erre az ingatlanra (az iroda CRM-jében; az oldal CRM-jében nincs)
+        ctx.irodaId !== null ? db.query(`
+            SELECT a.id, a.nev, a.osszeg, a.penznem, a.statusz, a.ellen_osszeg, a.created_at, a.crm_ugyfel_id, a.uzenet, a.finanszirozas, a.hitel_elobiralat
+            FROM ajanlatok a WHERE a.ingatlan_id = $1 AND a.iroda_id = $2 ORDER BY a.created_at DESC LIMIT 50`, [i.id, ctx.irodaId]) : { rows: [] },
+        illeszkedoVevok(ctx, i.id)
+    ]);
+    await T.bovit(ctx, tulaj.rows, "elado");
+    return {
+        ingatlan: i,
+        tulaj: tulaj.rows.map(({ kapcs, ...x }) => x),
+        vevok, megtekintesek: megt.rows, illik,
+        ajanlatok: ajanlatok.rows.map(a => ({ ...a, ingatlan_id: i.id, ingatlan_ar: i.ar, ingatlan_cim: i.cim, osszeg: Number(a.osszeg), ellen_osszeg: a.ellen_osszeg === null ? null : Number(a.ellen_osszeg) }))
+    };
 }
 
 // ===================== CSAPAT (a vezetőnek) =====================
@@ -958,12 +1117,12 @@ async function csapat(ctx) {
     const p = [];
     const ter = terSql(ctx, "u", p);
     const ugy = await db.query(`
-        SELECT u.felelos_id, u.allapot, COUNT(*)::int AS n FROM crm_ugyfelek u WHERE ${ter} GROUP BY 1, 2`, p);
+        SELECT u.felelos_id, u.allapot, u.szerepek, jsonb_build_object('lepes', u.folyamat->>'lepes') AS folyamat FROM crm_ugyfelek u WHERE ${ter}`, p);
     const fp = [];
     const ft = terSql(ctx, "f", fp);
     const fel = await db.query(`
         SELECT f.felelos_id, COUNT(*)::int AS nyitott,
-               COUNT(*) FILTER (WHERE f.hatarido < (NOW() AT TIME ZONE 'Europe/Bucharest'))::int AS kesik
+               COUNT(*) FILTER (WHERE f.hatarido::date < ${T.MOST}::date)::int AS kesik
         FROM crm_feladatok f WHERE ${ft} AND f.kesz IS NULL GROUP BY 1`, fp);
     const mp = [];
     const mt = terSql(ctx, "m", mp);
@@ -979,12 +1138,11 @@ async function csapat(ctx) {
         WHERE ${nt} AND u.allapot = 'nyert' AND u.updated_at >= NOW() - INTERVAL '90 days' GROUP BY 1`, np);
 
     const sor = id => {
-        const a = Object.fromEntries(ALLAPOTOK.map(x => [x, 0]));
-        ugy.rows.filter(r => (r.felelos_id || null) === id).forEach(r => { a[r.allapot] = r.n; });
+        const a = allas(ugy.rows.filter(r => (r.felelos_id || null) === id));
         const f = fel.rows.find(r => (r.felelos_id || null) === id) || {};
         const m = megt.rows.find(r => (r.felelos_id || null) === id) || {};
         const n = nyert.rows.find(r => (r.felelos_id || null) === id) || {};
-        return { allapotok: a, nyitott_ugyfel: NYITOTT.reduce((s, k) => s + a[k], 0), feladat: f.nyitott || 0, kesik: f.kesik || 0, heti_megt: m.heti || 0, megtortent30: m.megtortent30 || 0, nyert90: n.n || 0 };
+        return { allas: a, vevok: a.vevo_db, eladok: a.elado_db, nyitott_ugyfel: a.vevo_db + a.elado_db, feladat: f.nyitott || 0, kesik: f.kesik || 0, heti_megt: m.heti || 0, megtortent30: m.megtortent30 || 0, nyert90: n.n || 0 };
     };
     return {
         tagok: t.map(x => ({ ...x, ...sor(x.id) })),
@@ -994,24 +1152,28 @@ async function csapat(ctx) {
 
 // ===================== EXPORT (CSV) =====================
 async function csv(ctx) {
-    const { ugyfelek } = await ugyfelLista(ctx, {});
+    const { ugyfelek } = await ugyfelLista(ctx, { db: 2000, rend: "nev" });
     const esc = v => {
-        const t = v === null || v === undefined ? "" : Array.isArray(v) ? v.join(", ") : String(v);
+        let t = v === null || v === undefined ? "" : Array.isArray(v) ? v.join(", ") : String(v);
+        // képletként értelmezhető kezdőjel ne fusson le a táblázatkezelőben (a +40… telefonszám marad)
+        if (/^[=@]/.test(t) || /^[+-](?![\d\s()/.-]*$)/.test(t)) t = "'" + t;
         return /[",;\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
     };
-    const fej = ["id", "nev", "telefon", "email", "szerepek", "allapot", "forras", "cimkek", "felelos", "utolso_kapcsolat", "letrehozva"];
-    const sorok = ugyfelek.map(u => [u.id, u.nev, u.telefon, u.email, u.szerepek, u.allapot, u.forras, u.cimkek, u.felelos_nev,
-        u.utolso_kapcsolat ? new Date(u.utolso_kapcsolat).toISOString().slice(0, 10) : "", new Date(u.created_at).toISOString().slice(0, 10)].map(esc).join(";"));
-    return "﻿" + [fej.join(";"), ...sorok].join("\n");
+    const nap = d => d ? new Date(d).toISOString().slice(0, 10) : "";
+    const fej = ["id", "nev", "telefon", "email", "szerepek", "allapot", "eladas_lepese", "forras", "cimkek", "felelos", "ingatlan", "kovetkezo_lepes", "utolso_kapcsolat", "letrehozva"];
+    const sorok = ugyfelek.map(u => [u.id, u.nev, u.telefon, u.email, u.szerepek, u.allapot, T.eladoE(u) ? (u.folyamat && u.folyamat.lepes) || "megkereses" : "", u.forras, u.cimkek, u.felelos_nev,
+        ((u.ingatlanai && u.ingatlanai[0]) || (u.kapcs && u.kapcs[0]) || {}).cim, u.kov ? [u.kov.ido && u.kov.ido.replace("T", " "), u.kov.cim].filter(Boolean).join(" ") : "",
+        nap(u.utolso_kapcsolat), nap(u.created_at)].map(esc).join(";"));
+    return "\uFEFF" + [fej.join(";"), ...sorok].join("\n");
 }
 
 module.exports = {
     ALLAPOTOK, NYITOTT, SZEREPEK, FORRASOK, TEV_TIPUSOK, KAPCS_ALLAPOT,
     folyamatMent, FOLYAMAT_LEPESEK, MEGT_TIPUSOK,
-    kontextus, tagok, attekintes, ugyfelJog,
+    kontextus, tagok, ma, szamok, bekuldottIratok, ugyfelJog,
     ugyfelLista, ugyfel, ugyfelMent, ugyfelValt, ugyfelTorol, hasonlo,
-    tevekenyseg, tevekenysegTorol, ingatlanKapcsol, ingatlanLevesz, ingatlanKeres,
-    feladatLista, feladatMent, feladatKesz, feladatTorol,
+    tevekenyseg, tevekenysegTorol, rogzit, ingatlanKapcsol, ingatlanLevesz, ingatlanKeres,
+    feladatLista, feladatMent, feladatKesz, feladatHalaszt, feladatTorol,
     beerkezo, beerkezoFelvesz, beerkezoElvet, csv,
     megtLista, megtMent, megtEredmeny, megtTorol, ingatlanLista, ingatlanReszlet, csapat
 };

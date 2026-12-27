@@ -147,7 +147,7 @@ class AccountBilling {
                                 <div class="small text-body-secondary">${i.csomagok ? I18n.f("prYourPlanN", { n: i.csomagok }) : I18n.t("prYourPlanFree")}</div>
                                 ${i.profil_kiemeles ? `<div class="small mt-1"><i class="fa-solid fa-thumbtack text-primary" aria-hidden="true"></i> ${I18n.f("finRightProfileFeat", { n: i.profil_kiemeles })}</div>` : ""}
                                 <div class="d-flex flex-wrap gap-2 mt-2">
-                                    ${i.profil_kiemeles ? `<a class="btn btn-sm btn-primary" href="#iroda/${i.id}:hirdetesek"><i class="fa-solid fa-hand-pointer" aria-hidden="true"></i> ${I18n.t("agFeatPick")}</a>` : ""}
+                                    ${i.profil_kiemeles ? `<a class="btn btn-sm btn-primary" href="#iroda/${i.id}:kezeles"><i class="fa-solid fa-hand-pointer" aria-hidden="true"></i> ${I18n.t("agFeatPick")}</a>` : ""}
                                     <a class="btn btn-sm btn-outline-primary" href="#csomagok/iroda">${I18n.t("accAgencyPackages")}</a>
                                 </div>
                             </div>

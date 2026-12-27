@@ -16,9 +16,27 @@
     const mod = () => { try { return localStorage.getItem(MOD); } catch (e) { return null; } };
     const ment = v => { try { localStorage.setItem(MOD, v); } catch (e) { /* nem baj */ } };
 
-    // Elhagyva a munkaterületet: vissza a rendes fejléc
+    // Elhagyva a munkaterületet: vissza a rendes fejléc (és ha visszajön, friss adatokkal)
     window.addEventListener("hashchange", () => {
-        if (!/^#iroda(\/|$)/.test(location.hash) || /^#iroda\/uj/.test(location.hash)) document.body.classList.remove("wsMode");
+        if (!/^#iroda(\/|$)/.test(location.hash) || /^#iroda\/uj/.test(location.hash)) {
+            document.body.classList.remove("wsMode");
+            if (typeof AgencyPage !== "undefined") AgencyPage._ido = 0;
+        }
+    });
+
+    // Ctrl+K vagy „/”: keresés név, telefonszám, cím vagy IP-kód szerint
+    // (a munkaterületen ez nyílik, nem az oldal gyorsindítója: js/core/quickNav.js)
+    document.addEventListener("keydown", e => {
+        if (!document.body.classList.contains("wsMode")) return;
+        const mezo = e.target.closest && e.target.closest("input, textarea, select, [contenteditable]");
+        const k = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k";
+        const nyitott = document.querySelector(".modal.show");
+        if (!k && !(e.key === "/" && !mezo && !nyitott && !e.ctrlKey && !e.metaKey && !e.altKey)) return;
+        if (typeof Crm === "undefined" || !Crm.ter || !AgencyPage.iroda || AgencyPage.zarolt()) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!nyitott) Crm.kereses();
+        else if (nyitott.id === "wkKereses") bootstrap.Modal.getOrCreateInstance(nyitott).hide();
     });
 
     document.addEventListener("click", e => {

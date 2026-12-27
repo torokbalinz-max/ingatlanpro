@@ -179,7 +179,7 @@ async function kerTesz(user, b) {
     if (c.irodaId) {
         const kik = new Set(await vezetok(c.irodaId));
         if (c.felelosId) kik.add(c.felelosId);
-        for (const u of kik) await ertesit(u, adat, `#iroda/${c.irodaId}:crm`);
+        for (const u of kik) await ertesit(u, adat, `#iroda/${c.irodaId}:beerkezo`);
     } else {
         await ertesit(c.cimzettId, adat, "#fiok/megtekintesek");
     }
@@ -231,7 +231,7 @@ async function valaszErtesit(k, esemeny, hirdetonek = false) {
     if (k.iroda_id) {
         const kik = new Set(await vezetok(k.iroda_id));
         if (k.felelos_id) kik.add(k.felelos_id);
-        for (const u of kik) await ertesit(u, adat, `#iroda/${k.iroda_id}:crm`);
+        for (const u of kik) await ertesit(u, adat, `#iroda/${k.iroda_id}:beerkezo`);
     } else await ertesit(k.cimzett_id, adat, "#fiok/megtekintesek");
 }
 
@@ -267,6 +267,8 @@ async function elfogad(k, ido, actorId, { rendszer = false, felelosId = null } =
         if (k.ingatlan_id) await db.query(`
             INSERT INTO crm_ugyfel_ingatlan (ugyfel_id, ingatlan_id, szerep, allapot) VALUES ($1,$2,'erdeklodik','uj')
             ON CONFLICT (ugyfel_id, ingatlan_id) DO NOTHING`, [crmUgyfel, k.ingatlan_id]);
+        // az eladás lépése magától: van érdeklődő
+        if (k.ingatlan_id) await require("./crmTeendo").eladasLep({ ingatlanId: k.ingatlan_id }, "megtekintesek", actorId);
         if (felelos && !k.felelos_id) await db.query("UPDATE megtekintes_keresek SET felelos_id = $2 WHERE id = $1", [k.id, felelos]);
     }
     await db.query(`UPDATE megtekintes_keresek SET statusz = 'elfogadva', valasztott = $2, crm_ugyfel_id = $3, crm_megt_id = $4, updated_at = NOW() WHERE id = $1`,
@@ -453,45 +455,33 @@ async function hivasFelvesz(ctx, id) {
     return { ugyfel_id: cid };
 }
 
-// ===================== GYORSKERESŐ (telefonálás közben) =====================
-// q: telefonszám (részlet), „IP-123” / „#123” / „123” hirdetéskód, vagy név
+// ===================== KERESÉS (telefonálás közben is) =====================
+// q: telefonszám (részlet is), név (ékezet nélkül is), cím, hivatkozási szám vagy
+// hirdetéskód („IP-123”, „#123”, „123”). Csak azt adja vissza, amit a kérdező láthat.
 async function gyors(ctx, qv) {
     const q = String(qv || "").trim();
     if (q.length < 2) return { hirdetesek: [], ugyfelek: [], hivasok: [] };
     const crm = require("./crm");
-    const out = { hirdetesek: [], ugyfelek: [], hivasok: [] };
-    const kod = q.match(/^(?:ip[-\s]?|#)?(\d{1,7})$/i);
     const szamjegy = q.replace(/\D/g, "");
-
-    if (kod && ctx.irodaId) {
-        const r = await db.query(`SELECT i.id, i.cim, i.ar, i.tipus, i.varos, i.kerulet, i.statusz, a.nev AS ugynok_nev
-            FROM ingatlanok i LEFT JOIN iroda_ugynokok a ON a.id = i.ugynok_id WHERE i.id = $1 AND i.iroda_id = $2`, [Number(kod[1]), ctx.irodaId]);
-        out.hirdetesek = r.rows;
+    const telefon = /^[\d\s+()/.-]+$/.test(q) && (szamjegy.length > 6 || q.startsWith("0") || q.startsWith("+"));
+    const [lista, hird, hiv] = await Promise.all([
+        crm.ugyfelLista(ctx, { q, db: 10, rend: "friss" }).catch(() => ({ ugyfelek: [], ossz: 0 })),
+        ctx.irodaId && !telefon ? crm.ingatlanKeres(ctx, q, true).then(l => l.slice(0, 8)).catch(() => []) : [],
+        szamjegy.length >= 4 ? hivasok(ctx) : []
+    ]);
+    // „Hívom” jelzések ezzel a számmal (aki koppintott, és melyik hirdetésre) – a hirdetésük is
+    const hivok = hiv.filter(x => String(x.telefon || "").replace(/\D/g, "").includes(szamjegy.slice(-9)));
+    let hirdetesek = hird;
+    if (!hirdetesek.length && hivok.length) {
+        hirdetesek = (await db.query(`SELECT i.id, i.cim, i.ar, i.nm, i.szobak, i.tipus, i.ugylet, i.varos, i.kerulet, i.statusz, i.kulso_kepek,
+                (SELECT k.id FROM ingatlan_kepek k WHERE k.ingatlan_id = i.id ORDER BY k.sorrend, k.id LIMIT 1) AS kep_id
+            FROM ingatlanok i WHERE i.id = ANY($1::int[])`, [[...new Set(hivok.map(x => x.ingatlan_id))]])).rows;
     }
-    // Ügyfelek: telefonszám (az utolsó számjegyek) vagy név alapján – a látható ügyfelek közül
-    const lista = await crm.ugyfelLista(ctx, { q: szamjegy.length >= 4 ? szamjegy : q, allapot: "mind" }).catch(() => ({ ugyfelek: [] }));
-    out.ugyfelek = (lista.ugyfelek || []).slice(0, 8);
-    if (szamjegy.length >= 4 && !out.ugyfelek.length) {
-        // a tárolt szám formázva lehet („0740 123 456”) – számjegyekre bontva is keresünk
-        const p = [`%${szamjegy.slice(-9)}%`];
-        const ter = ctx.irodaId === null ? "c.iroda_id IS NULL" : (p.push(ctx.irodaId), `c.iroda_id = $${p.length}`);
-        let lat = "TRUE";
-        if (!ctx.vezeto) { p.push(ctx.userId); lat = `c.felelos_id = $${p.length}`; }
-        const r = await db.query(`SELECT c.id, c.nev, c.telefon, c.email, c.allapot FROM crm_ugyfelek c
-            WHERE ${ter} AND ${lat} AND (regexp_replace(COALESCE(c.telefon,''), '\\D', '', 'g') LIKE $1 OR regexp_replace(COALESCE(c.telefon2,''), '\\D', '', 'g') LIKE $1) LIMIT 8`, p);
-        out.ugyfelek = r.rows;
-    }
-    // „Hívom” jelzések ezzel a számmal (aki koppintott, és melyik hirdetésre)
-    if (szamjegy.length >= 4) {
-        const h = await hivasok(ctx);
-        out.hivasok = h.filter(x => String(x.telefon || "").replace(/\D/g, "").includes(szamjegy.slice(-9)));
-        if (!out.hirdetesek.length && out.hivasok.length) {
-            const ids = [...new Set(out.hivasok.map(x => x.ingatlan_id))];
-            out.hirdetesek = (await db.query(`SELECT i.id, i.cim, i.ar, i.tipus, i.varos, i.kerulet, i.statusz, a.nev AS ugynok_nev
-                FROM ingatlanok i LEFT JOIN iroda_ugynokok a ON a.id = i.ugynok_id WHERE i.id = ANY($1::int[])`, [ids])).rows;
-        }
-    }
-    return out;
+    return {
+        hirdetesek, hivasok: hivok, ugyfel_db: lista.ossz,
+        ugyfelek: lista.ugyfelek.map(u => ({ id: u.id, nev: u.nev, telefon: u.telefon, email: u.email, szerepek: u.szerepek, allapot: u.allapot, szakasz: u.szakasz, folyamat: u.folyamat, teendo: u.teendo, kov: u.kov,
+            ingatlan: ((u.ingatlanai && u.ingatlanai[0]) || (u.kapcs && u.kapcs[0]) || {}).cim || null }))
+    };
 }
 
 // ===================== AJÁNLATTÉTELRE MEGHÍVÁS (a CRM-ből) =====================

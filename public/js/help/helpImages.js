@@ -91,9 +91,13 @@ const HELP_KEPEK = {
     ],
     iroda: [
         { utan: 1, kep: "munkaterulet", f: {
-            hu: "A munkaterület: <b>1</b> a menü, <b>2</b> a mai teendők.",
-            ro: "Spațiul de lucru: <b>1</b> meniul, <b>2</b> sarcinile de azi.",
-            en: "The workspace: <b>1</b> the menu, <b>2</b> today's to-dos." } }
+            hu: "A munkaterület: <b>1</b> a menü, <b>2</b> ami rád vár, <b>3</b> a mai program.",
+            ro: "Spațiul de lucru: <b>1</b> meniul, <b>2</b> ce te așteaptă, <b>3</b> programul de azi.",
+            en: "The workspace: <b>1</b> the menu, <b>2</b> what is waiting for you, <b>3</b> today's schedule." } },
+        { utan: 2, kep: "ugyfel", f: {
+            hu: "Egy vevő lapja: <b>1</b> hol tart, <b>2</b> a következő lépés, <b>3</b> ide írod, mi történt.",
+            ro: "Pagina unui cumpărător: <b>1</b> unde a ajuns, <b>2</b> pasul următor, <b>3</b> aici scrii ce s-a întâmplat.",
+            en: "A buyer's page: <b>1</b> where they stand, <b>2</b> the next step, <b>3</b> write here what happened." } }
     ],
     fiok: [
         { utan: 0, kep: "fiok", f: {
