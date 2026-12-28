@@ -48,27 +48,39 @@
     border-radius: var(--ip-radius-sm); background: var(--ip-accent-soft);
 }
 
-/* ---------- PDF (nyomtatás) ---------- */
+/* ---------- PDF: a lap (js/market/statPro.js) – a keretben és nyomtatva is ---------- */
 #spPrint { display: none; }
+#spPrint.spPdfLap { display: block; color: #111; background: #fff; font-size: 11pt; }
 @media print {
     body.spPrinting > *:not(#spPrint) { display: none !important; }
     body.spPrinting { background: #fff !important; }
     body.spPrinting #spPrint { display: block; color: #111; font-size: 11pt; }
-    #spPrint .spPrintHead {
-        display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem;
-        border-bottom: 2px solid #1f6f5c; padding-bottom: 8px; margin-bottom: 14px;
-    }
-    #spPrint .spPrintBrand { font-weight: 700; color: #1f6f5c; letter-spacing: 0.02em; }
-    #spPrint h1 { font-size: 17pt; margin: 2px 0; }
-    #spPrint .spPrintHead p { margin: 0; color: #555; font-size: 9.5pt; }
-    #spPrint .spPrintMeta { text-align: right; color: #555; font-size: 9pt; }
-    #spPrint .spPrintFoot { margin-top: 16px; border-top: 1px solid #ccc; padding-top: 6px; color: #666; font-size: 8.5pt; }
-    #spPrint .spChartImg { max-width: 100%; height: auto; }
-    #spPrint .card, #spPrint .statCard, #spPrint .lsCard, #spPrint .statKpi, #spPrint table, #spPrint tr { break-inside: avoid; }
-    #spPrint a { color: inherit; text-decoration: none; }
-    #spPrint .statGrid { display: block; }
-    #spPrint .statGrid > * { margin-bottom: 12px; }
 }
+#spPrint .spPrintHead {
+    display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem;
+    border-bottom: 2px solid #1f6f5c; padding-bottom: 8px; margin-bottom: 14px;
+}
+#spPrint .spPrintBrand { font-weight: 700; color: #1f6f5c; letter-spacing: 0.02em; }
+#spPrint h1 { font-size: 17pt; margin: 2px 0; }
+#spPrint .spPrintHead p { margin: 0; color: #555; font-size: 9.5pt; }
+#spPrint .spPrintMeta { text-align: right; color: #555; font-size: 9pt; }
+#spPrint .spPrintFoot { margin-top: 16px; border-top: 1px solid #ccc; padding-top: 6px; color: #666; font-size: 8.5pt; }
+#spPrint .spChartImg { max-width: 100%; height: auto; }
+#spPrint .card, #spPrint .statCard, #spPrint .lsCard, #spPrint .statKpi, #spPrint table, #spPrint tr { break-inside: avoid; }
+#spPrint a { color: inherit; text-decoration: none; }
+#spPrint .statGrid { display: block; }
+#spPrint .statGrid > * { margin-bottom: 12px; }
+
+/* Elkészült a PDF (telefon, tablet): megosztás / letöltés */
+.spPdfReady {
+    position: fixed; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 1080;
+    width: min(26rem, calc(100vw - 2rem)); padding: 1rem 1.1rem;
+    border: 1px solid var(--ip-border); border-radius: 18px; background: var(--ip-surface); color: var(--ip-text);
+    box-shadow: 0 12px 40px rgba(13, 27, 21, .22);
+    display: grid; grid-template-columns: 1fr auto; gap: .8rem; align-items: center;
+}
+.spPdfReadyBtns { grid-column: 1 / -1; display: flex; gap: .6rem; }
+.spPdfReadyBtns .btn { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 
 /* ---------- Iroda: áttekintés ---------- */
 

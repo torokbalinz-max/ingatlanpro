@@ -171,7 +171,8 @@ class ListingStats {
         if (pdf) pdf.onclick = () => StatPro.pdf({
             cim: I18n.t("lsTitle"),
             alcim: I18n.f("lsDays", { n: d.napok }),
-            el: box
+            el: box,
+            gomb: pdf
         });
 
     }

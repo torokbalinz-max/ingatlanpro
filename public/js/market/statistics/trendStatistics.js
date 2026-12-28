@@ -87,7 +87,7 @@ class TrendStatistics {
 
             <div class="card trendCard mb-4">
                 <div class="card-body">
-                    <div class="trendControls">
+                    <div class="trendControls" data-noprint>
                         <div class="tcField">
                             <label class="form-label" for="trendMetric">${I18n.t("trendIndicator")}</label>
                             <select id="trendMetric" class="form-select">
@@ -150,7 +150,7 @@ class TrendStatistics {
                 <div class="card-body">
                     <h3 class="sgTitle">${I18n.t("trCompareTitle")}</h3>
                     <p class="sgNote">${I18n.t("trCompareNote")}</p>
-                    <div class="row g-3 align-items-end mb-4">
+                    <div class="row g-3 align-items-end mb-4" data-noprint>
                         <div class="col-md-5">
                             <label class="form-label">${I18n.t("trPeriodA")}</label>
                             <div class="input-group">

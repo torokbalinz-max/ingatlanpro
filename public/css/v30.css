@@ -263,22 +263,23 @@ body:not([data-page="admin"]) .trendCard > .card-body { padding: 1.35rem 1.4rem;
     #page-market .spIntroSteps { gap: .9rem; }
 }
 
-/* ---------- Nyomtatás (PDF): világos színek, a sávok is látszanak ---------- */
+/* ---------- PDF-lap és nyomtatás: világos színek, a sávok is látszanak ---------- */
 
-@media print {
-    #spPrint {
-        --ip-surface: #fff; --ip-surface-2: #e9eee9; --ip-border: #cfd8d1; --ip-border-soft: #e0e7e1; --ip-ink: #0d1b15; --ip-text: #17241e; --ip-muted: #55635c;
-        --ip-accent: #1b6a55; --ip-accent-soft: rgba(27, 106, 85, .1); --sg-down: #1f8a6d; --sg-up: #d9730d; --sg-up-text: #97470a; --sg-up-soft: rgba(217, 115, 13, .13); --sg-soft: rgba(31, 138, 109, .3);
-        print-color-adjust: exact; -webkit-print-color-adjust: exact;
-    }
-    #spPrint *, #spPrint *::before { print-color-adjust: exact; -webkit-print-color-adjust: exact; animation: none !important; box-shadow: none !important; }
-    #spPrint .statCols, #spPrint .statCols > div { display: block; }
-    #spPrint .statCols .card, #spPrint .statKepek .card { margin-bottom: 12px; border: 1px solid #e0e7e1; }
-    #spPrint .sgTable tr[hidden] { display: table-row !important; }
-    #spPrint .sgHist { min-height: 200px; }
-    #spPrint .sgHistPlot { min-height: 180px; }
-    #spPrint .sgCol::after { content: none; }
+#spPrint {
+    --ip-surface: #fff; --ip-surface-2: #e9eee9; --ip-border: #cfd8d1; --ip-border-soft: #e0e7e1; --ip-ink: #0d1b15; --ip-text: #17241e; --ip-muted: #55635c;
+    --ip-accent: #1b6a55; --ip-accent-soft: rgba(27, 106, 85, .1); --sg-down: #1f8a6d; --sg-up: #d9730d; --sg-up-text: #97470a; --sg-up-soft: rgba(217, 115, 13, .13); --sg-soft: rgba(31, 138, 109, .3);
+    print-color-adjust: exact; -webkit-print-color-adjust: exact;
 }
+#spPrint *, #spPrint *::before { print-color-adjust: exact; -webkit-print-color-adjust: exact; animation: none !important; box-shadow: none !important; }
+#spPrint .statCols, #spPrint .statCols > div { display: block; }
+#spPrint .statCols .card, #spPrint .statKepek .card { margin-bottom: 12px; border: 1px solid #e0e7e1; }
+#spPrint .sgTable tr[hidden] { display: table-row !important; }
+#spPrint .sgHist { min-height: 200px; }
+#spPrint .sgHistPlot { min-height: 180px; }
+#spPrint .sgCol::after { content: none; }
+#spPrint .histLayout { display: block; }
+#spPrint .histListCard { margin-bottom: 14px; max-height: none; }
+#spPrint .histList { max-height: none; overflow: visible; }
 
 /* ============================================================
    SÚGÓ

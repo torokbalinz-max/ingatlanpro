@@ -201,7 +201,7 @@ const HELP_LEAD = {
                     ["Miért nem számít bele minden hirdetés?", "A hiányos vagy gyanús adatú hirdetések kimaradnak, amíg nem ellenőriztük őket."],
                     ["Ezek eladási árak?", "Nem, hirdetési árak. A tényleges vételár általában néhány százalékkal alacsonyabb."]
                 ] },
-                { tip: "A PDF gombbal a nézet nyomtatható: a megnyíló ablakban válaszd a Mentés PDF-ként lehetőséget." }
+                { tip: "A PDF gombbal a nézet PDF-fájlként letölthető; telefonon és tableten meg is oszthatod." }
               ] },
 
             { id: "feladas", icon: "fa-solid fa-circle-plus", title: "Hirdetés feladása",
@@ -487,7 +487,7 @@ const HELP_LEAD = {
                     ["De ce nu intră toate anunțurile?", "Anunțurile cu date lipsă sau suspecte rămân pe dinafară până le verificăm."],
                     ["Sunt prețuri de vânzare?", "Nu, sunt prețuri cerute. Prețul final este de obicei cu câteva procente mai mic."]
                 ] },
-                { tip: "Cu butonul PDF poți tipări pagina: în fereastra care se deschide alege Salvează ca PDF." }
+                { tip: "Cu butonul PDF descarci pagina ca fișier PDF; pe telefon și tabletă o poți și trimite." }
               ] },
 
             { id: "feladas", icon: "fa-solid fa-circle-plus", title: "Publicarea unui anunț",
@@ -773,7 +773,7 @@ const HELP_LEAD = {
                     ["Why are some listings left out?", "Listings with missing or suspicious data are left out until we have checked them."],
                     ["Are these sale prices?", "No, they are asking prices. The final price is usually a few per cent lower."]
                 ] },
-                { tip: "The PDF button prints the view: choose Save as PDF in the window that opens." }
+                { tip: "The PDF button downloads the view as a PDF file; on a phone or tablet you can also share it." }
               ] },
 
             { id: "feladas", icon: "fa-solid fa-circle-plus", title: "Posting a listing",

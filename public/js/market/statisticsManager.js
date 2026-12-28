@@ -122,7 +122,8 @@ class StatisticsManager {
         if (pdf) pdf.onclick = () => StatPro.pdf({
             cim: `${I18n.t("statsTitle")} – ${I18n.t(t.pdf)}`,
             alcim: StatPro.szuresSzoveg(),
-            el: document.getElementById("statisticsContainer")
+            el: document.getElementById("statisticsContainer"),
+            gomb: pdf
         });
     }
 

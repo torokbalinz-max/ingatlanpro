@@ -164,7 +164,7 @@ class HistoryStatistics {
                         </div>
                     </div>
                     <div class="histDetail">
-                        <div class="histToolbar">
+                        <div class="histToolbar" data-noprint>
                             <label class="small text-body-secondary" for="snapshotCompare">${I18n.t("histCompareLabel")}</label>
                             <select id="snapshotCompare" class="form-select form-select-sm">
                                 <option value="">${I18n.t("histCompareNone")}</option>
