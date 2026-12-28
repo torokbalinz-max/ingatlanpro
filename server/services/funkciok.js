@@ -6,8 +6,7 @@
 //    (#erdeklodes) oldala, a megtekintés-foglalás / ajánlat a hirdetéseken,
 //    az admin „Értékesítés” modulja és az automatikus értesítők.
 //    Kikapcsolva semmi nem törlődik – visszakapcsolva minden ott folytatódik.
-//  chatbot: az AI asszisztens (csevegő) a nyilvános oldalon (services/chatbot.js) –
-//    csak ha van ANTHROPIC_API_KEY.
+//  chatbot: a „Kérdezz” segítő a nyilvános oldalon (services/segito.js).
 // ============================================================
 
 const db = require("../db/database");

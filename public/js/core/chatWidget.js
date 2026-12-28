@@ -1,9 +1,10 @@
 // ============================================================
-//  AI asszisztens – csevegőablak a jobb alsó sarokban
-//  (a szerver oldala: server/routes/chat.js, server/services/chatbot.js)
+//  „Kérdezz” – a segítő ablaka a jobb alsó sarokban
+//  (a szerver oldala: server/routes/chat.js, server/services/segito.js)
 //
-//  - Csak akkor látszik, ha a szerveren van AI-kulcs, és az admin nem
-//    kapcsolta ki (Admin → Webhely adatai → Funkciók).
+//  - Az admin kapcsolhatja ki (Admin → Webhely adatai → Funkciók).
+//  - A válasz alatti gombok odavisznek, ahol a dolog elintézhető
+//    (oldal, súgótéma, belépés, vagy a kereső a beállított szűréssel).
 //  - A beszélgetés csak ebben a böngészőlapban marad meg (sessionStorage);
 //    a szerver nem tárolja.
 //  - A talált hirdetések kis kártyákként jelennek meg a válasz alatt,
@@ -12,7 +13,7 @@
 
 class ChatWidget {
 
-    static uzenetek = [];          // [{ role, content, hirdetesek?, kereses? }]
+    static uzenetek = [];          // [{ role, content, hirdetesek?, kereses?, gombok? }]
     static nyitva = false;
     static fut = false;
     static TAROLO = "ipChat";
@@ -173,6 +174,9 @@ class ChatWidget {
             if (sorok.every(s => /^\s*[-•*]\s+/.test(s))) {
                 return `<ul>${sorok.map(s => `<li>${sor(s.replace(/^\s*[-•*]\s+/, ""))}</li>`).join("")}</ul>`;
             }
+            if (sorok.every(s => /^\s*\d+\.\s+/.test(s))) {
+                return `<ol>${sorok.map(s => `<li>${sor(s.replace(/^\s*\d+\.\s+/, ""))}</li>`).join("")}</ol>`;
+            }
             return `<p>${sorok.map(sor).join("<br>")}</p>`;
         }).join("");
     }
@@ -201,6 +205,21 @@ class ChatWidget {
         return `<div class="ipChatCards" role="list" aria-label="${Utils.escape(t("chatCardsAria"))}">${lista.map(kartya).join("")}</div>${tobb}`;
     }
 
+    // A válasz alatti gombok (m: az üzenet sorszáma)
+    static gombok(lista, m) {
+        if (!Array.isArray(lista) || !lista.length) return "";
+        return `<div class="ipChatBtns">${lista.map((g, n) => `<button type="button" class="ipChatBtn${n === 0 ? " fo" : ""}" data-chat-gomb="${m}:${n}">${Utils.escape(g.cim)}</button>`).join("")}</div>`;
+    }
+
+    static gombMenj(g) {
+        if (!g) return;
+        const telefon = window.matchMedia("(max-width: 575.98px)").matches;
+        if (telefon || g.hova === "belepes") ChatWidget.zar();
+        if (g.szuro) SavedSearches.alkalmaz(g.szuro);
+        else if (g.hova === "belepes") { if (AuthManager.loggedIn()) PageManager.show("fiok"); else AuthManager.open("login"); }
+        else if (/^[a-z][a-z0-9/_-]{0,60}$/i.test(g.hova || "")) PageManager.show(g.hova);
+    }
+
     static rajzol() {
         const body = document.getElementById("ipChatBody");
         if (!body) return;
@@ -212,11 +231,11 @@ class ChatWidget {
             html += `<div class="ipChatSugs">${ChatWidget.javaslatok().map(s => `<button type="button" class="ipChatSug" data-chat-sug="${Utils.escape(s)}">${Utils.escape(s)}</button>`).join("")}</div>`;
         }
 
-        ChatWidget.uzenetek.forEach(m => {
+        ChatWidget.uzenetek.forEach((m, n) => {
             if (m.role === "user") {
                 html += `<div class="ipChatMsg isUser"><div class="ipChatBubble">${Utils.escape(m.content).replace(/\n/g, "<br>")}</div></div>`;
             } else {
-                html += `<div class="ipChatMsg isBot${m.hiba ? " isError" : ""}"><div class="ipChatBubble">${ChatWidget.formaz(m.content)}</div>${ChatWidget.kartyak(m.hirdetesek, m.kereses)}</div>`;
+                html += `<div class="ipChatMsg isBot${m.hiba ? " isError" : ""}"><div class="ipChatBubble">${ChatWidget.formaz(m.content)}</div>${ChatWidget.kartyak(m.hirdetesek, m.kereses)}${ChatWidget.gombok(m.gombok, n)}</div>`;
             }
         });
 
@@ -230,6 +249,10 @@ class ChatWidget {
             if (window.matchMedia("(max-width: 575.98px)").matches) ChatWidget.zar();
             ListingPage.open(id, CardsView.objektumok.get(id));
         }));
+        body.querySelectorAll("[data-chat-gomb]").forEach(b => b.addEventListener("click", () => {
+            const [m, n] = b.dataset.chatGomb.split(":").map(Number);
+            ChatWidget.gombMenj(((ChatWidget.uzenetek[m] || {}).gombok || [])[n]);
+        }));
         body.querySelectorAll("[data-chat-all]").forEach(b => b.addEventListener("click", () => {
             let k = {};
             try { k = JSON.parse(b.dataset.chatAll); } catch (e) { /* */ }
@@ -237,7 +260,10 @@ class ChatWidget {
             HomePage.go({ varos: k.varos, tipus: k.tipus, ugylet: k.ugylet });
         }));
 
-        body.scrollTop = body.scrollHeight;
+        // A legutóbbi kérdés legyen felül: hosszú válasznál az eleje látsszon, ne a vége
+        const kerdesek = body.querySelectorAll(".ipChatMsg.isUser");
+        const utolso = kerdesek[kerdesek.length - 1];
+        body.scrollTop = utolso ? utolso.offsetTop - body.offsetTop - 12 : 0;
     }
 
     static kuld(szoveg) {
@@ -274,6 +300,7 @@ class ChatWidget {
                     role: "assistant",
                     content: v.valasz || I18n.t("chatErrGeneric"),
                     hirdetesek: Array.isArray(v.hirdetesek) ? v.hirdetesek : [],
+                    gombok: Array.isArray(v.gombok) ? v.gombok : [],
                     kereses: v.kereses || null
                 });
             })

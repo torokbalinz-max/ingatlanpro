@@ -34,7 +34,7 @@ const MINDIG_NYITOTT = [/^\/api\/me$/, /^\/api\/config$/, /^\/api\/auth\//,
     /^\/api\/reklam\/megjelenes$/,
     // Reklámfelület-bérlési kérés (az "Érdeklődöm" űrlap) – IP-nként korlátozva
     /^\/api\/reklam\/keres$/,
-    // AI asszisztens (csevegő): vendégként is – korlátozva (services/chatbot.js); privát
+    // „Kérdezz” segítő: vendégként is – korlátozva (services/chatbot.js: korlat); privát
     // módban (NYILVANOS=0) a route maga kér belépést
     /^\/api\/chat$/,
     // Ügyfélportál: az ügyfél a titkos linkkel (belépés nélkül) látja és tölti fel az iratait – a jogot

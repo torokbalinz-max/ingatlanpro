@@ -78,6 +78,7 @@ class LegalPage {
             mail: jogi.mail === undefined ? "brevo" : jogi.mail,
             google: jogi.google === undefined ? true : !!jogi.google,
             ai: jogi.ai === undefined ? true : !!jogi.ai,
+            aiChat: !!jogi.aiChat,
             e,
             v,
             mailto: x => x ? `<a href="mailto:${e(x)}">${e(x)}</a>` : v("", "e-mail"),

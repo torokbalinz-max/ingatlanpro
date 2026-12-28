@@ -43,10 +43,11 @@ router.get("/api/config", async (req, res) => {
         jogi: {
             mail: process.env.BREVO_API_KEY ? "brevo" : (process.env.RESEND_API_KEY ? "resend" : null),
             google: !!process.env.GOOGLE_CLIENT_ID,
-            ai: !!process.env.ANTHROPIC_API_KEY
+            ai: !!process.env.ANTHROPIC_API_KEY,
+            aiChat: require("../services/chatbot").elerheto()
         },
-        // AI asszisztens (csevegő): van-e hozzá kulcs (a ki/bekapcsolás a funkciok.chatbot)
-        chatbot: require("../services/chatbot").elerheto(),
+        // A „Kérdezz” ablak: a saját segítő mindig elérhető (a ki/bekapcsolás a funkciok.chatbot)
+        chatbot: true,
         allapotok: allapotLista,
         uzemelteto,
         // Ki/bekapcsolható részek (Admin → Webhely adatai → Funkciók)

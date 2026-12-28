@@ -1,6 +1,11 @@
 // ============================================================
 //  AI asszisztens a látogatóknak (a jobb alsó sarokban lévő csevegő)
 //
+//  2026-12-28 óta ALAPBÓL KI VAN KAPCSOLVA: a „Kérdezz” ablakban a saját,
+//  ingyenes segítő válaszol (services/segito.js). Az AI csak akkor lép a
+//  helyére, ha a szerveren AI_CHAT=1 ÉS van ANTHROPIC_API_KEY (fizetős).
+//  A keresés / árak / becslés függvényeit a segítő is innen használja.
+//
 //  - Az Anthropic API-t használja (ugyanaz az ANTHROPIC_API_KEY, mint az
 //    admin AI-ellenőrzése). Kulcs nélkül, vagy ha az admin kikapcsolja
 //    (Admin → Webhely adatai → Funkciók), a csevegő nem látszik.
@@ -26,7 +31,7 @@ const NAPI_KERET = Math.max(10, Number(process.env.AI_CHAT_NAPI) || 400);
 const TIPUSOK = ["lakas", "haz", "telek", "kereskedelmi", "iroda"];
 
 function elerheto() {
-    return !!process.env.ANTHROPIC_API_KEY && !/^(0|false|nem|no)$/i.test(String(process.env.AI_CHAT || ""));
+    return !!process.env.ANTHROPIC_API_KEY && /^(1|true|igen|yes|be)$/i.test(String(process.env.AI_CHAT || "").trim());
 }
 
 // ---------- korlátok (memóriában – újraindításkor nullázódik, ez elég) ----------
@@ -37,7 +42,7 @@ function korlat(ip) {
     const most = Date.now();
     const ma = new Date().toISOString().slice(0, 10);
     if (ma !== nap) { nap = ma; napiDb = 0; keresek.clear(); }
-    if (napiDb >= NAPI_KERET) return "napi_keret";
+    if (elerheto() && napiDb >= NAPI_KERET) return "napi_keret";     // csak a fizetős AI-nál
     const l = (keresek.get(ip) || []).filter(t => most - t < 86400000);
     if (l.filter(t => most - t < 10 * 60000).length >= 20) return "tul_sok";
     if (l.length >= 80) return "tul_sok";

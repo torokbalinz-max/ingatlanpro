@@ -173,6 +173,7 @@ ${c.ceg ? `<li>Fogyasztói panasz esetén a Nemzeti Fogyasztóvédelmi Hatóság
 <tr><td>Más oldalakról átvett nyilvános hirdetések (GDPR 14. cikk)</td><td>a hirdetés adatai, leírása, fotói és linkje; ha a hirdető a szövegben megadta, a neve vagy elérhetősége</td><td>jogos érdek – (1) f): a romániai ingatlanpiac átlátható, egy helyen kereshető áttekintése</td><td>Amíg a hirdetés a forrásoldalon elérhető, utána legfeljebb 12 hónapig (piaci előzmények); tiltakozásra haladéktalanul töröljük.</td></tr>
 <tr><td>Tartalom-bejelentések kezelése (DSA 16–17. cikk)</td><td>a bejelentő neve, e-mail címe, a bejelentés tartalma, a döntés és indoklása</td><td>jogi kötelezettség – (1) c)</td><td>A döntéstől számított 2 évig.</td></tr>
 <tr><td>A süti-választásod igazolása</td><td>véletlen azonosító, a választásod, az időpont (IP-cím és fiók nélkül)</td><td>jogi kötelezettség – (1) c), GDPR 7. cikk (1)</td><td>3 évig; a böngésződben 12 hónapig.</td></tr>
+<tr><td>„Kérdezz” segítő</td><td>a beírt kérdés; a beszélgetést nem tároljuk, csak annak a kérdésnek a szövegét, amelyre a segítő nem tudott válaszolni (név, fiók és IP-cím nélkül, az e-mail címet és a hosszabb számokat kihagyva)</td><td>jogos érdek – (1) f): a Súgó javítása</td><td>90 nap</td></tr>
 <tr><td>Kapcsolattartás, kérések intézése</td><td>név, e-mail cím, a levél tartalma</td><td>jogos érdek – (1) f); adatvédelmi kérésnél jogi kötelezettség – (1) c)</td><td>Az ügy lezárását követő 1 évig.</td></tr>
 </tbody></table></div>
 <p>A jogos érdeken alapuló adatkezeléseknél mérlegeltük, hogy az érdekünk nem sérti aránytalanul a jogaidat; a mérlegelésről kérésre tájékoztatást adunk. Adataidat nem adjuk el, és reklámcélra nem használjuk.</p>
@@ -187,7 +188,7 @@ ${c.ceg ? `<li>Fogyasztói panasz esetén a Nemzeti Fogyasztóvédelmi Hatóság
 ${c.mail === "brevo" ? "<li><b>Brevo (Sendinblue SAS)</b> (Franciaország, EU) – e-mail értesítések küldése.</li>" : ""}
 ${c.mail === "resend" ? "<li><b>Resend, Inc.</b> (USA) – e-mail értesítések küldése.</li>" : ""}
 ${c.google ? "<li><b>Google Ireland Ltd.</b> / Google LLC – Google-belépés (csak ha használod, és a Google-gombhoz hozzájárultál).</li>" : ""}
-${c.ai ? "<li><b>Anthropic PBC</b> (USA) – az átvett hirdetések szövegének mesterséges intelligenciával segített ellenőrzése (felhasználói fiókadatot nem kap), és az oldal AI asszisztense: amit a csevegőbe írsz, az a válaszhoz hozzá kerül. A beszélgetést mi nem tároljuk, fiókadatot nem küldünk; ezért kérjük, ne írj be személyes adatot.</li>" : ""}
+${c.ai ? "<li><b>Anthropic PBC</b> (USA) – az átvett hirdetések szövegének mesterséges intelligenciával segített ellenőrzése (felhasználói fiókadatot nem kap)" + (c.aiChat ? ", és a „Kérdezz” ablak AI asszisztense: amit oda írsz, az a válaszhoz hozzá kerül. A beszélgetést mi nem tároljuk, fiókadatot nem küldünk; ezért kérjük, ne írj be személyes adatot" : "") + ".</li>" : ""}
 <li><b>OpenStreetMap Foundation</b> (Egyesült Királyság) – térképcsempék és címek helymeghatározása (a térkép betöltésekor az IP-címedet látja; hirdetéseknél a címet kapja meg).</li>
 <li><b>jsDelivr</b> és <b>cdnjs (Cloudflare)</b> – a weboldal programkönyvtárainak kiszolgálása (IP-cím); <b>Unsplash</b> – a kezdőlap illusztrációs fotói (IP-cím).</li>
 <li>Hatóságok – csak jogszabályi kötelezettség alapján.</li>
@@ -425,6 +426,7 @@ ${c.ceg ? `<li>Pentru reclamații ale consumatorilor vă puteți adresa ANPC (<a
 <tr><td>Anunțuri publice preluate de pe alte site-uri (GDPR art. 14)</td><td>datele, descrierea, fotografiile și linkul anunțului; numele sau datele de contact ale celui care a publicat, dacă apar în text</td><td>interes legitim – lit. f): o imagine transparentă, căutabilă într-un singur loc, a pieței imobiliare din România</td><td>Cât timp anunțul este disponibil pe site-ul sursă, apoi maximum 12 luni (istoric de piață); la opoziție, ștergem fără întârziere.</td></tr>
 <tr><td>Gestionarea sesizărilor (DSA art. 16–17)</td><td>numele și e-mailul celui care sesizează, conținutul sesizării, decizia și motivarea</td><td>obligație legală – lit. c)</td><td>2 ani de la decizie.</td></tr>
 <tr><td>Dovada alegerii privind cookie-urile</td><td>identificator aleatoriu, alegerea dvs., data (fără IP și fără cont)</td><td>obligație legală – lit. c), GDPR art. 7 alin. (1)</td><td>3 ani; în browser 12 luni.</td></tr>
+<tr><td>Asistentul „Întreabă”</td><td>întrebarea scrisă; nu stocăm conversația, ci doar textul întrebării la care asistentul nu a putut răspunde (fără nume, cont sau adresă IP, omițând adresele de e-mail și numerele lungi)</td><td>interes legitim – lit. f): îmbunătățirea paginii de Ajutor</td><td>90 de zile</td></tr>
 <tr><td>Corespondență, soluționarea cererilor</td><td>nume, e-mail, conținutul mesajului</td><td>interes legitim – lit. f); pentru cereri GDPR, obligație legală – lit. c)</td><td>1 an de la închiderea cazului.</td></tr>
 </tbody></table></div>
 <p>Pentru prelucrările bazate pe interes legitim am evaluat că interesul nostru nu vă afectează în mod disproporționat drepturile; la cerere, vă informăm despre această evaluare. Nu vindem datele dvs. și nu le folosim în scop publicitar.</p>
@@ -439,7 +441,7 @@ ${c.ceg ? `<li>Pentru reclamații ale consumatorilor vă puteți adresa ANPC (<a
 ${c.mail === "brevo" ? "<li><b>Brevo (Sendinblue SAS)</b> (Franța, UE) – trimiterea notificărilor prin e-mail.</li>" : ""}
 ${c.mail === "resend" ? "<li><b>Resend, Inc.</b> (SUA) – trimiterea notificărilor prin e-mail.</li>" : ""}
 ${c.google ? "<li><b>Google Ireland Ltd.</b> / Google LLC – autentificarea cu Google (doar dacă o folosiți și ați consimțit la butonul Google).</li>" : ""}
-${c.ai ? "<li><b>Anthropic PBC</b> (SUA) – verificarea textului anunțurilor preluate cu ajutorul inteligenței artificiale (nu primește date din conturile utilizatorilor) și asistentul AI al site-ului: ce scrii în chat ajunge la el pentru a genera răspunsul. Noi nu stocăm conversația și nu trimitem date din cont; de aceea te rugăm să nu scrii date personale.</li>" : ""}
+${c.ai ? "<li><b>Anthropic PBC</b> (SUA) – verificarea textului anunțurilor preluate cu ajutorul inteligenței artificiale (nu primește date din conturile utilizatorilor)" + (c.aiChat ? " și asistentul AI din fereastra „Întreabă”: ce scrii acolo ajunge la el pentru a genera răspunsul. Noi nu stocăm conversația și nu trimitem date din cont; de aceea te rugăm să nu scrii date personale" : "") + ".</li>" : ""}
 <li><b>OpenStreetMap Foundation</b> (Regatul Unit) – hărți și geocodarea adreselor (la încărcarea hărții vede adresa IP; pentru anunțuri primește adresa).</li>
 <li><b>jsDelivr</b> și <b>cdnjs (Cloudflare)</b> – livrarea bibliotecilor site-ului (adresa IP); <b>Unsplash</b> – fotografiile ilustrative de pe pagina principală (adresa IP).</li>
 <li>Autorități – doar în baza unei obligații legale.</li>
@@ -677,6 +679,7 @@ ${c.ceg ? `<li>For consumer complaints you may also contact ANPC (<a href="https
 <tr><td>Public listings taken from other websites (GDPR Art. 14)</td><td>listing data, description, photos and link; the advertiser's name or contact details if they appear in the text</td><td>legitimate interest – (1)(f): a transparent, searchable overview of the Romanian real estate market in one place</td><td>While the listing is available on the source website, then at most 12 months (market history); on objection we delete without delay.</td></tr>
 <tr><td>Handling content reports (DSA Art. 16–17)</td><td>reporter's name, e-mail, report content, decision and reasons</td><td>legal obligation – (1)(c)</td><td>2 years from the decision.</td></tr>
 <tr><td>Proof of your cookie choice</td><td>random identifier, your choice, time (no IP address, no account)</td><td>legal obligation – (1)(c), GDPR Art. 7(1)</td><td>3 years; in your browser 12 months.</td></tr>
+<tr><td>“Ask” helper</td><td>the question typed; we do not store the conversation, only the text of a question the helper could not answer (without name, account or IP address, leaving out e-mail addresses and longer numbers)</td><td>legitimate interest – (1)(f): improving the Help</td><td>90 days</td></tr>
 <tr><td>Correspondence, handling requests</td><td>name, e-mail, message content</td><td>legitimate interest – (1)(f); for GDPR requests, legal obligation – (1)(c)</td><td>1 year after the case is closed.</td></tr>
 </tbody></table></div>
 <p>For processing based on legitimate interest we have assessed that our interest does not disproportionately affect your rights; we will inform you of this assessment on request. We do not sell your data or use it for advertising.</p>
@@ -691,7 +694,7 @@ ${c.ceg ? `<li>For consumer complaints you may also contact ANPC (<a href="https
 ${c.mail === "brevo" ? "<li><b>Brevo (Sendinblue SAS)</b> (France, EU) – sending e-mail notifications.</li>" : ""}
 ${c.mail === "resend" ? "<li><b>Resend, Inc.</b> (USA) – sending e-mail notifications.</li>" : ""}
 ${c.google ? "<li><b>Google Ireland Ltd.</b> / Google LLC – Google sign-in (only if you use it and consented to the Google button).</li>" : ""}
-${c.ai ? "<li><b>Anthropic PBC</b> (USA) – AI-assisted checking of the text of imported listings (receives no user account data), and the site's AI assistant: what you type into the chat is sent to it to generate the answer. We do not store the conversation and send no account data; please do not type personal data.</li>" : ""}
+${c.ai ? "<li><b>Anthropic PBC</b> (USA) – AI-assisted checking of the text of imported listings (receives no user account data)" + (c.aiChat ? ", and the AI assistant in the “Ask” window: what you type there is sent to it to generate the answer. We do not store the conversation and send no account data; please do not type personal data" : "") + ".</li>" : ""}
 <li><b>OpenStreetMap Foundation</b> (United Kingdom) – map tiles and address geocoding (sees your IP address when the map loads; receives listing addresses).</li>
 <li><b>jsDelivr</b> and <b>cdnjs (Cloudflare)</b> – delivering the site's libraries (IP address); <b>Unsplash</b> – illustrative photos on the home page (IP address).</li>
 <li>Authorities – only under a legal obligation.</li>

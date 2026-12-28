@@ -134,7 +134,12 @@ AdminManager.drawSiteSettings = function (a, adminEmail) {
                             <input class="form-check-input" type="checkbox" role="switch" id="wsChatbot" ${(AuthManager.config.funkciok || {}).chatbot !== false ? "checked" : ""}>
                             <label class="form-check-label" for="wsChatbot"><b>${I18n.t("wsFeatChat")}</b></label>
                         </div>
-                        <p class="small text-body-secondary mb-0 mt-1">${I18n.t("wsFeatChatHelp")}${AuthManager.config.chatbot ? "" : ` <span class="text-warning-emphasis">${I18n.t("wsFeatChatNoKey")}</span>`}</p>
+                        <p class="small text-body-secondary mb-0 mt-1">${I18n.t("wsFeatChatHelp")}</p>
+                        <details class="mt-2" id="wsSegito">
+                            <summary class="small">${I18n.t("wsHelperMissed")}</summary>
+                            <p class="small text-body-secondary mb-2 mt-1">${I18n.t("wsHelperMissedHelp")}</p>
+                            <div id="wsSegitoLista"></div>
+                        </details>
                         <div class="small mt-2" id="wsFunkMsg"></div>
                     </div>
                 </div>
@@ -190,6 +195,24 @@ AdminManager.drawSiteSettings = function (a, adminEmail) {
             })
             .catch(() => { chat.checked = !chat.checked; alert(I18n.t("alertSaveError")); })
             .finally(() => { chat.disabled = false; });
+    };
+
+    // Amire a segítő nem tudott válaszolni (lenyitáskor töltjük)
+    const segito = box.querySelector("#wsSegito");
+    if (segito) segito.ontoggle = () => {
+        if (!segito.open) return;
+        const cel = box.querySelector("#wsSegitoLista");
+        fetch("/api/admin/segito").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(l => {
+            cel.innerHTML = l.length ? `<ul class="list-unstyled small mb-0">${l.map(k => `
+                <li class="d-flex align-items-start gap-2 py-1 border-top">
+                    <span class="flex-fill text-break">${esc(k.kerdes)}</span>
+                    <span class="text-body-secondary text-nowrap">${esc(String(k.nyelv || "").toUpperCase())} · ${Number(k.db)}×</span>
+                    <button type="button" class="btn-close btn-sm" data-segito-del="${Number(k.id)}" aria-label="${esc(I18n.t("detailDelete"))}"></button>
+                </li>`).join("")}</ul>` : `<p class="small mb-0">${I18n.t("wsHelperNone")}</p>`;
+            cel.querySelectorAll("[data-segito-del]").forEach(b => b.onclick = () => {
+                fetch("/api/admin/segito/" + b.dataset.segitoDel, { method: "DELETE" }).then(r => { if (r.ok) b.closest("li").remove(); });
+            });
+        }).catch(() => { cel.innerHTML = `<p class="small text-danger mb-0">${I18n.t("alertLoadError")}</p>`; });
     };
 
     const form = document.getElementById("wsForm");

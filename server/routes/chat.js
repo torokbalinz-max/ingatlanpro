@@ -1,21 +1,23 @@
 // ============================================================
-//  AI asszisztens (csevegő) – services/chatbot.js
+//  A „Kérdezz” ablak: a saját segítő (services/segito.js); ha az AI külön be van
+//  kapcsolva (AI_CHAT=1 és kulcs), akkor az AI asszisztens (services/chatbot.js)
 //   POST /api/chat  { uzenetek: [{ role, content }], lang, varos }
-//     -> { valasz, hirdetesek: [hirdetés adatai a kártyákhoz], kereses }
-//  A beszélgetést nem tároljuk.
+//     -> { valasz, hirdetesek: [hirdetés adatai a kártyákhoz], gombok: [{ cim, hova | szuro }], kereses }
+//   GET / DELETE /api/admin/segito – amire a segítő nem tudott válaszolni (admin)
+//  A beszélgetést nem tároljuk; csak a megválaszolatlan kérdés szövegét, név nélkül, 90 napig.
 // ============================================================
 
 const express = require("express");
 const db = require("../db/database");
-const { hiba } = require("../lib/http");
+const { hiba, csakAdmin } = require("../lib/http");
 const { LISTA_MEZOK, nyilvanosSorok } = require("../lib/sql");
 const chatbot = require("../services/chatbot");
+const segito = require("../services/segito");
 const funkciok = require("../services/funkciok");
 
 const router = express.Router();
 
 async function bekapcsolva() {
-    if (!chatbot.elerheto()) return false;
     try { return (await funkciok.olvas()).chatbot !== false; } catch (e) { return true; }
 }
 
@@ -37,11 +39,13 @@ router.post("/api/chat", async (req, res) => {
         if (k) return res.status(429).json({ error: k });
 
         const b = req.body || {};
-        const e = await chatbot.valasz({
+        const ai = chatbot.elerheto();
+        const e = await (ai ? chatbot : segito).valasz({
             uzenetek: b.uzenetek,
             lang: String(b.lang || "hu").slice(0, 2),
             varos: String(b.varos || "").slice(0, 80),
-            belepve: !!req.user
+            belepve: !!req.user,
+            naplo: req.valodiSzerep !== "admin"
         });
 
         if (e.hiba) return res.status(400).json({ error: e.hiba });
@@ -55,7 +59,11 @@ router.post("/api/chat", async (req, res) => {
             nyilvanosSorok(hirdetesek, req);
         }
 
-        res.json({ valasz: e.valasz, hirdetesek, kereses: e.kereses });
+        // Kikapcsolt funkcióra ne mutasson gomb
+        const ertekesites = await funkciok.ertekesites();
+        const gombok = (e.gombok || []).filter(g => ertekesites || !/^(eladjuk|sugo\/eladjuk)$/.test(g.hova || ""));
+
+        res.json({ valasz: e.valasz, hirdetesek, gombok, kereses: e.kereses || null });
 
     } catch (err) {
         if (err && err.status) {
@@ -65,6 +73,23 @@ router.post("/api/chat", async (req, res) => {
         hiba(res, err);
     }
 
+});
+
+// ---------- amire nem tudott válaszolni (admin) ----------
+
+router.get("/api/admin/segito", csakAdmin, async (req, res) => {
+    try {
+        const r = await db.query("SELECT id, kerdes, nyelv, db, utolso FROM segito_kerdesek WHERE utolso > NOW() - INTERVAL '90 days' ORDER BY db DESC, utolso DESC LIMIT 100");
+        res.json(r.rows);
+    } catch (err) { hiba(res, err); }
+});
+
+router.delete("/api/admin/segito/:id", csakAdmin, async (req, res) => {
+    try {
+        if (!/^\d{1,9}$/.test(req.params.id)) return res.status(404).json({ error: "not_found" });
+        await db.query("DELETE FROM segito_kerdesek WHERE id = $1", [req.params.id]);
+        res.json({ siker: true });
+    } catch (err) { hiba(res, err); }
 });
 
 module.exports = router;

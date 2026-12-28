@@ -1,5 +1,5 @@
 /* ============================================================
-   v24: AI asszisztens (csevegő) – js/core/chatWidget.js
+   v24: a „Kérdezz” segítő – js/core/chatWidget.js
    Jobb alsó sarok: örökzöld gomb; asztali gépen lebegő ablak,
    telefonon a teljes képernyő (a menüsáv fölött nyílik).
    ============================================================ */
@@ -181,6 +181,21 @@ html.ipMotion .ipChatMsg:not(:last-child):not(:nth-last-child(2)) { animation: n
     transition: border-color .2s, background .2s, transform .2s;
 }
 .ipChatSug:hover { border-color: var(--c-acc); background: rgba(27, 106, 85, 0.06); transform: translateX(2px); }
+
+.ipChatBubble ol { margin: .35rem 0 0; padding-left: 1.3rem; }
+.ipChatBubble p + ol, .ipChatBubble ol + p { margin-top: .5rem; }
+
+/* A válasz alatti gombok: odavisznek */
+.ipChatBtns { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .5rem; }
+.ipChatBtn {
+    min-height: 40px; padding: .4rem .9rem; border: 1px solid var(--c-line); border-radius: 999px;
+    background: var(--c-bg); color: var(--c-acc); font-size: .88rem; font-weight: 600; text-align: left;
+    transition: border-color .2s, background .2s;
+}
+.ipChatBtn:hover { border-color: var(--c-acc); }
+.ipChatBtn.fo { border-color: var(--c-acc); background: var(--c-acc); color: #fff; }
+[data-bs-theme="dark"] .ipChatBtn.fo { color: #0b261e; }
+.ipChatBtn:focus-visible { outline: 2px solid var(--c-acc); outline-offset: 2px; }
 
 /* Talált hirdetések: vízszintesen lapozható kis kártyák */
 .ipChatCards {

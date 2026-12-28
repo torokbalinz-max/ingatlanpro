@@ -316,7 +316,7 @@ const HELP_LEAD = {
                 ] },
                 { h: "Az oldal használata", qa: [
                     ["Pénzbe kerül?", "A keresés és az alap hirdetésfeladás ingyenes. Fizetni a csomagokért és kiegészítőkért kell."],
-                    ["Mire jó a Kérdezz gomb?", "Az AI asszisztens a mi hirdetéseinkből és piaci adatainkból válaszol, a te nyelveden. Tévedhet, ezért a fontos dolgokat ellenőrizd, és ne írj be személyes adatot. Csak akkor látszik, ha be van kapcsolva."],
+                    ["Mire jó a Kérdezz gomb?", "Kérdezd meg, mi hogyan működik, és odavisz a megfelelő oldalra. Azt is leírhatod, milyen ingatlant keresel, például: 2 szobás lakás 80 ezerig. Automatikus válasz, tévedhet; ne írj be személyes adatot."],
                     ["Hogyan jelentek be egy hibás vagy megtévesztő hirdetést?", "Az adatlap alján, vagy a lábléc <a href=\"#jogi/bejelentes\">Tartalom bejelentése</a> oldalán."]
                 ] }
               ] }
@@ -602,7 +602,7 @@ const HELP_LEAD = {
                 ] },
                 { h: "Folosirea site-ului", qa: [
                     ["Costă ceva?", "Căutarea și publicarea de bază sunt gratuite. Se plătesc pachetele și opțiunile suplimentare."],
-                    ["La ce e bun butonul Întreabă?", "Asistentul AI răspunde din anunțurile și datele noastre de piață, în limba ta. Poate greși, așa că verifică lucrurile importante și nu scrie date personale. Apare doar când este activat."],
+                    ["La ce e bun butonul Întreabă?", "Întreabă cum funcționează ceva și te duce la pagina potrivită. Poți scrie și ce proprietate cauți, de exemplu: apartament cu 2 camere sub 80 de mii. Răspunsul este automat și poate greși; nu scrie date personale."],
                     ["Cum semnalez un anunț greșit sau înșelător?", "În partea de jos a anunțului sau din subsol, la <a href=\"#jogi/bejelentes\">Semnalează conținut</a>."]
                 ] }
               ] }
@@ -888,7 +888,7 @@ const HELP_LEAD = {
                 ] },
                 { h: "Using the site", qa: [
                     ["Does it cost anything?", "Searching and basic posting are free. Packages and add-ons are paid."],
-                    ["What is the Ask button for?", "The AI assistant answers from our listings and market data, in your language. It can be wrong, so check anything important and do not type personal data. It only shows when it is switched on."],
+                    ["What is the Ask button for?", "Ask how something works and it takes you to the right page. You can also describe the property you want, for example: 2-room flat under 80k. The answer is automatic and can be wrong; do not type personal data."],
                     ["How do I report a wrong or misleading listing?", "At the bottom of the listing, or in the footer under <a href=\"#jogi/bejelentes\">Report content</a>."]
                 ] }
               ] }
