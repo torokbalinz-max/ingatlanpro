@@ -10,7 +10,9 @@
     "takaritas": "node scripts/takaritas.js",
     "ellenorzes": "node scripts/helyi-ellenorzes.js",
     "beolvasas": "node scripts/helyi-ellenorzes.js --beolvas",
-    "kozvetlen": "node scripts/helyi-ellenorzes.js --kozvetlen"
+    "kozvetlen": "node scripts/helyi-ellenorzes.js --kozvetlen",
+    "segito-tanit": "node scripts/segito-tanit.js",
+    "segito-teszt": "node scripts/segito-teszt.js"
   },
   "keywords": [],
   "author": "",

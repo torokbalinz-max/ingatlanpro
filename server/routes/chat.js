@@ -1,10 +1,14 @@
 // ============================================================
-//  A „Kérdezz” ablak: a saját segítő (services/segito.js); ha az AI külön be van
+//  A „Kérdezz” ablak: a saját segítő (services/segito/); ha az AI külön be van
 //  kapcsolva (AI_CHAT=1 és kulcs), akkor az AI asszisztens (services/chatbot.js)
-//   POST /api/chat  { uzenetek: [{ role, content }], lang, varos }
-//     -> { valasz, hirdetesek: [hirdetés adatai a kártyákhoz], gombok: [{ cim, hova | szuro }], kereses }
-//   GET / DELETE /api/admin/segito – amire a segítő nem tudott válaszolni (admin)
-//  A beszélgetést nem tároljuk; csak a megválaszolatlan kérdés szövegét, név nélkül, 90 napig.
+//   POST /api/chat  { uzenetek: [{ role, content, tema? }], lang, varos, oldal }
+//     -> { valasz, tema, hirdetesek: [hirdetés adatai a kártyákhoz], gombok: [{ cim, hova | szuro }],
+//          valaszok: [{ cim, tema }], valaszokCim, nemEz, kereses }
+//        gombok: odavisznek; valaszok: felkínált kérdések (a megnyomott „tema” visszajön)
+//   GET  /api/chat/javaslatok?oldal=&lang=   az ablak nyitó kérdései az adott oldalhoz
+//   GET / DELETE /api/admin/segito – amire a segítő nem tudott jól válaszolni (admin)
+//  A beszélgetést nem tároljuk; csak annak a kérdésnek a szövegét, amelyre nem tudott
+//  biztosan vagy jól válaszolni, név nélkül, 90 napig.
 // ============================================================
 
 const express = require("express");
@@ -39,13 +43,14 @@ router.post("/api/chat", async (req, res) => {
         if (k) return res.status(429).json({ error: k });
 
         const b = req.body || {};
-        const ai = chatbot.elerheto();
-        const e = await (ai ? chatbot : segito).valasz({
+        const e = await (chatbot.elerheto() ? chatbot : segito).valasz({
             uzenetek: b.uzenetek,
             lang: String(b.lang || "hu").slice(0, 2),
             varos: String(b.varos || "").slice(0, 80),
-            belepve: !!req.user,
-            naplo: req.valodiSzerep !== "admin"
+            oldal: String(b.oldal || "").slice(0, 80),
+            user: req.user || null,
+            admin: req.valodiSzerep === "admin",
+            belepve: !!req.user
         });
 
         if (e.hiba) return res.status(400).json({ error: e.hiba });
@@ -63,7 +68,10 @@ router.post("/api/chat", async (req, res) => {
         const ertekesites = await funkciok.ertekesites();
         const gombok = (e.gombok || []).filter(g => ertekesites || !/^(eladjuk|sugo\/eladjuk)$/.test(g.hova || ""));
 
-        res.json({ valasz: e.valasz, hirdetesek, gombok, kereses: e.kereses || null });
+        res.json({
+            valasz: e.valasz, tema: e.tema || null, hirdetesek, gombok,
+            valaszok: e.valaszok || [], valaszokCim: e.valaszokCim || null, nemEz: !!e.nemEzGomb, kereses: e.kereses || null
+        });
 
     } catch (err) {
         if (err && err.status) {
@@ -75,12 +83,26 @@ router.post("/api/chat", async (req, res) => {
 
 });
 
-// ---------- amire nem tudott válaszolni (admin) ----------
+// Az ablak nyitó kérdései: ahhoz az oldalhoz, amelyiken épp van
+router.get("/api/chat/javaslatok", async (req, res) => {
+    try {
+        if (chatbot.elerheto() || !(await bekapcsolva())) return res.json([]);
+        res.json(await segito.javaslatok({
+            lang: String(req.query.lang || "hu").slice(0, 2), oldal: String(req.query.oldal || "").slice(0, 80),
+            user: req.user || null, admin: req.valodiSzerep === "admin"
+        }));
+        setImmediate(segito.melegit);
+    } catch (err) { hiba(res, err); }
+});
+
+// ---------- amire nem tudott jól válaszolni (admin) ----------
 
 router.get("/api/admin/segito", csakAdmin, async (req, res) => {
     try {
-        const r = await db.query("SELECT id, kerdes, nyelv, db, utolso FROM segito_kerdesek WHERE utolso > NOW() - INTERVAL '90 days' ORDER BY db DESC, utolso DESC LIMIT 100");
-        res.json(r.rows);
+        const r = await db.query("SELECT id, kerdes, nyelv, tema, jo, db, utolso FROM segito_kerdesek WHERE utolso > NOW() - INTERVAL '90 days' ORDER BY db DESC, utolso DESC LIMIT 100");
+        // tema: amit válaszolt rá, és a kérdező szerint nem az volt a jó; jo: amit ő választott
+        const cim = t => (t ? segito.temaCim(t, String(req.query.lang || "hu").slice(0, 2)) : null);
+        res.json(r.rows.map(x => ({ ...x, tema: cim(x.tema), jo: cim(x.jo) })));
     } catch (err) { hiba(res, err); }
 });
 

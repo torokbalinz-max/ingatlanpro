@@ -316,7 +316,7 @@ const HELP_LEAD = {
                 ] },
                 { h: "Az oldal használata", qa: [
                     ["Pénzbe kerül?", "A keresés és az alap hirdetésfeladás ingyenes. Fizetni a csomagokért és kiegészítőkért kell."],
-                    ["Mire jó a Kérdezz gomb?", "Kérdezd meg, mi hogyan működik, és odavisz a megfelelő oldalra. Azt is leírhatod, milyen ingatlant keresel, például: 2 szobás lakás 80 ezerig. Automatikus válasz, tévedhet; ne írj be személyes adatot."],
+                    ["Mire jó a Kérdezz gomb?", "Írd le a saját szavaiddal, mit szeretnél, és elmagyarázza, vagy odavisz, ahol elintézheted. Rákérdezhetsz újra is, például: „de hol?”. Azt is leírhatod, milyen ingatlant keresel: 2 szobás lakás 80 ezerig. Ha félreértett, nyomd meg alatta a „Nem erre gondoltál?” feliratot. Automatikus válasz, tévedhet; ne írj be személyes adatot."],
                     ["Hogyan jelentek be egy hibás vagy megtévesztő hirdetést?", "Az adatlap alján, vagy a lábléc <a href=\"#jogi/bejelentes\">Tartalom bejelentése</a> oldalán."]
                 ] }
               ] }
@@ -602,7 +602,7 @@ const HELP_LEAD = {
                 ] },
                 { h: "Folosirea site-ului", qa: [
                     ["Costă ceva?", "Căutarea și publicarea de bază sunt gratuite. Se plătesc pachetele și opțiunile suplimentare."],
-                    ["La ce e bun butonul Întreabă?", "Întreabă cum funcționează ceva și te duce la pagina potrivită. Poți scrie și ce proprietate cauți, de exemplu: apartament cu 2 camere sub 80 de mii. Răspunsul este automat și poate greși; nu scrie date personale."],
+                    ["La ce e bun butonul Întreabă?", "Scrie cu cuvintele tale ce vrei să faci: îți explică sau te duce acolo unde poți rezolva. Poți întreba mai departe, de exemplu: „dar unde?”. Poți scrie și ce proprietate cauți: apartament cu 2 camere sub 80 de mii. Dacă te-a înțeles greșit, apasă dedesubt „Nu asta voiai să afli?”. Răspunsul este automat și poate greși; nu scrie date personale."],
                     ["Cum semnalez un anunț greșit sau înșelător?", "În partea de jos a anunțului sau din subsol, la <a href=\"#jogi/bejelentes\">Semnalează conținut</a>."]
                 ] }
               ] }
@@ -888,7 +888,7 @@ const HELP_LEAD = {
                 ] },
                 { h: "Using the site", qa: [
                     ["Does it cost anything?", "Searching and basic posting are free. Packages and add-ons are paid."],
-                    ["What is the Ask button for?", "Ask how something works and it takes you to the right page. You can also describe the property you want, for example: 2-room flat under 80k. The answer is automatic and can be wrong; do not type personal data."],
+                    ["What is the Ask button for?", "Say in your own words what you want to do: it explains it or takes you where you can do it. You can ask on, for example: “but where?”. You can also describe the property you want: 2-room flat under 80k. If it got you wrong, press “Not what you meant?” below the answer. The answer is automatic and can be wrong; do not type personal data."],
                     ["How do I report a wrong or misleading listing?", "At the bottom of the listing, or in the footer under <a href=\"#jogi/bejelentes\">Report content</a>."]
                 ] }
               ] }

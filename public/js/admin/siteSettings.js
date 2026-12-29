@@ -197,18 +197,23 @@ AdminManager.drawSiteSettings = function (a, adminEmail) {
             .finally(() => { chat.disabled = false; });
     };
 
-    // Amire a segítő nem tudott válaszolni (lenyitáskor töltjük)
+    // Amire a segítő nem tudott jól válaszolni (lenyitáskor töltjük)
     const segito = box.querySelector("#wsSegito");
     if (segito) segito.ontoggle = () => {
         if (!segito.open) return;
         const cel = box.querySelector("#wsSegitoLista");
-        fetch("/api/admin/segito").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(l => {
+        fetch("/api/admin/segito?lang=" + I18n.current).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(l => {
+            const megj = k => [k.tema && I18n.f("wsHelperGot", { t: k.tema }), k.jo && I18n.f("wsHelperPicked", { t: k.jo })].filter(Boolean).join("; ");
             cel.innerHTML = l.length ? `<ul class="list-unstyled small mb-0">${l.map(k => `
                 <li class="d-flex align-items-start gap-2 py-1 border-top">
-                    <span class="flex-fill text-break">${esc(k.kerdes)}</span>
+                    <span class="flex-fill text-break">${esc(k.kerdes)}${megj(k) ? `<small class="d-block text-body-secondary">${esc(megj(k))}</small>` : ""}</span>
                     <span class="text-body-secondary text-nowrap">${esc(String(k.nyelv || "").toUpperCase())} · ${Number(k.db)}×</span>
                     <button type="button" class="btn-close btn-sm" data-segito-del="${Number(k.id)}" aria-label="${esc(I18n.t("detailDelete"))}"></button>
-                </li>`).join("")}</ul>` : `<p class="small mb-0">${I18n.t("wsHelperNone")}</p>`;
+                </li>`).join("")}</ul>
+                <button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-segito-masol>${I18n.t("wsHelperCopy")}</button>` : `<p class="small mb-0">${I18n.t("wsHelperNone")}</p>`;
+            const masol = cel.querySelector("[data-segito-masol]");
+            if (masol) masol.onclick = () => navigator.clipboard.writeText(l.map(k => `${k.kerdes}${megj(k) ? ` (${megj(k)})` : ""}`).join("\n"))
+                .then(() => { masol.textContent = I18n.t("wsHelperCopied"); }).catch(() => { /* a böngésző nem engedi: marad a kijelölés */ });
             cel.querySelectorAll("[data-segito-del]").forEach(b => b.onclick = () => {
                 fetch("/api/admin/segito/" + b.dataset.segitoDel, { method: "DELETE" }).then(r => { if (r.ok) b.closest("li").remove(); });
             });

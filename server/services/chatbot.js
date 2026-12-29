@@ -2,7 +2,7 @@
 //  AI asszisztens a látogatóknak (a jobb alsó sarokban lévő csevegő)
 //
 //  2026-12-28 óta ALAPBÓL KI VAN KAPCSOLVA: a „Kérdezz” ablakban a saját,
-//  ingyenes segítő válaszol (services/segito.js). Az AI csak akkor lép a
+//  ingyenes segítő válaszol (services/segito/). Az AI csak akkor lép a
 //  helyére, ha a szerveren AI_CHAT=1 ÉS van ANTHROPIC_API_KEY (fizetős).
 //  A keresés / árak / becslés függvényeit a segítő is innen használja.
 //
@@ -43,9 +43,10 @@ function korlat(ip) {
     const ma = new Date().toISOString().slice(0, 10);
     if (ma !== nap) { nap = ma; napiDb = 0; keresek.clear(); }
     if (elerheto() && napiDb >= NAPI_KERET) return "napi_keret";     // csak a fizetős AI-nál
+    // a saját segítő kérdésenként semmibe nem kerül: ott csak a visszaélést fogjuk meg
+    const [tizPerc, naponta] = elerheto() ? [20, 80] : [60, 400];
     const l = (keresek.get(ip) || []).filter(t => most - t < 86400000);
-    if (l.filter(t => most - t < 10 * 60000).length >= 20) return "tul_sok";
-    if (l.length >= 80) return "tul_sok";
+    if (l.filter(t => most - t < 10 * 60000).length >= tizPerc || l.length >= naponta) return "tul_sok";
     l.push(most);
     keresek.set(ip, l);
     napiDb++;

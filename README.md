@@ -26,6 +26,7 @@ ingatlanpro/
 │   ├── server.js            Belépési pont – csak összerakja a részeket
 │   ├── routes/              Az API útvonalai témánként (listings, admin, places, ...)
 │   ├── services/            A „munka”: beolvasás, minőség-ellenőrzés, becslés, helymeghatározás, AI
+│   │   └── segito/          A „Kérdezz” ablak saját segítője
 │   ├── db/                  Adatbázis-kapcsolat (database.js) és táblák (schema.js)
 │   ├── middleware/          Belépés, jogosultság (admin / felhasználó)
 │   └── lib/                 Közös apróságok
@@ -48,6 +49,18 @@ ingatlanpro/
 | `npm run import-backup` | Visszatölti a helyi mentést az adatbázisba |
 | `npm run migrate` | Átmásolja az adatokat egyik adatbázisból a másikba |
 | `npm run takaritas` | Törli a régi helyükről áthelyezett fájlokat (egyszer kell) |
+| `npm run segito-tanit` | Újratanítja a „Kérdezz” segítőt (kb. 2 perc), ha új mondatot kapott |
+| `npm run segito-teszt` | Leméri a segítőt a kérdéslistán: hány kérdésre válaszol jól |
+
+### A „Kérdezz” segítő tanítása
+
+Saját program, külső szolgáltatás nélkül (`server/services/segito/`). Ha valamit rosszul ért:
+
+1. az új mondat a `server/services/segito/mondatok/hu.js` (`ro.js`, `en.js`) megfelelő sorába kerül,
+2. a kérdés és a várt téma a `scripts/segito-kerdesek.js` listájába,
+3. `npm run segito-tanit`, utána `npm run segito-teszt`.
+
+Az élő kérdések, amelyekben bizonytalan volt: Admin → Beállítások → Webhely adatai → Funkciók.
 
 ## Frissítés az élő oldalon
 

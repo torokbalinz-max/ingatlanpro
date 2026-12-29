@@ -19,6 +19,32 @@
         } catch (e) { }
     </script>
 
+    <!-- A Kezdőképernyőről indítva (iPad, iPhone) az oldal az állapotsáv alá is kiterjed:
+         a fejléc kapjon annyi helyet, hogy az óra ne takarja el (css/v32.css) -->
+    <script>
+        (function () {
+            try {
+                if (navigator.standalone !== true && !matchMedia("(display-mode: standalone)").matches) return;
+                document.querySelector('meta[name="viewport"]').content += ", viewport-fit=cover";
+                document.documentElement.classList.add("ipApp");
+                // iPaden a sáv 32 px; ha a rendszer nem közli, ennyit hagyunk – de csak akkor, ha az
+                // oldal tényleg a képernyő tetejéig ér (elforgatáskor újramérjük, billentyűzetnél nem)
+                var ipad = navigator.standalone === true && Math.min(screen.width, screen.height) >= 700, szel = 0;
+                var mer = function () {
+                    if (!innerWidth || innerWidth === szel) return;
+                    szel = innerWidth;
+                    var teljes = [screen.width, screen.height].some(function (x) { return Math.abs(innerHeight - x) <= 4; });
+                    document.documentElement.style.setProperty("--ip-safe-min", ipad && teljes ? "32px" : "0px");
+                };
+                var ujra = function () { szel = 0; mer(); };
+                mer();
+                addEventListener("resize", mer);
+                addEventListener("load", ujra);
+                addEventListener("orientationchange", function () { setTimeout(ujra, 350); });
+            } catch (e) { }
+        })();
+    </script>
+
     <!-- Betűtípus: saját szerverről (a Google Fonts az IP-címet a Google-nak küldené – GDPR) -->
     <link rel="preload" href="fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/MonaSans-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -65,6 +91,7 @@
     <link rel="stylesheet" href="css/v29.css">
     <link rel="stylesheet" href="css/v30.css">
     <link rel="stylesheet" href="css/v31.css">
+    <link rel="stylesheet" href="css/v32.css">
 </head>
 
 <body>

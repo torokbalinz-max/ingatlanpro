@@ -497,7 +497,8 @@ class ListingPage {
     static oldalRagad() {
         const side = document.querySelector("#listingContent .listingSide");
         if (!side) return;
-        const nav = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ip-nav-h")) || 64;
+        const fejlec = document.querySelector(".appNav");
+        const nav = (fejlec ? fejlec.offsetHeight : 64) + (parseFloat(getComputedStyle(document.body).paddingTop) || 0);
         side.classList.toggle("noStick", side.offsetHeight > window.innerHeight - nav - 32);
         if (!ListingPage._ragadFigyel) {
             ListingPage._ragadFigyel = true;

@@ -6,7 +6,7 @@
 //    (#erdeklodes) oldala, a megtekintés-foglalás / ajánlat a hirdetéseken,
 //    az admin „Értékesítés” modulja és az automatikus értesítők.
 //    Kikapcsolva semmi nem törlődik – visszakapcsolva minden ott folytatódik.
-//  chatbot: a „Kérdezz” segítő a nyilvános oldalon (services/segito.js).
+//  chatbot: a „Kérdezz” segítő a nyilvános oldalon (services/segito/).
 // ============================================================
 
 const db = require("../db/database");

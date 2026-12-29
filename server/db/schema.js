@@ -130,8 +130,10 @@ async function createSchema(db) {
     `);
     await db.query(`CREATE INDEX IF NOT EXISTS idx_panorama_ingatlan ON ingatlan_panorama (ingatlan_id)`);
 
-    // A segítő (Kérdezz ablak): amire nem tudott válaszolni – név és fiók nélkül,
-    // 90 napig (services/segito.js); az admin ebből látja, mi hiányzik a Súgóból
+    // A segítő (Kérdezz ablak): amire nem, vagy csak visszakérdezve tudott válaszolni –
+    // név és fiók nélkül, 90 napig (services/segito/); ebből lehet továbbtanítani.
+    // tema: ha válaszolt, de a kérdező szerint nem arra, amit kérdezett
+    // jo: amit a kérdező a felkínáltak közül választott (erre gondolt)
     await db.query(`
         CREATE TABLE IF NOT EXISTS segito_kerdesek (
             id SERIAL PRIMARY KEY,
@@ -142,6 +144,8 @@ async function createSchema(db) {
             utolso TIMESTAMP DEFAULT NOW()
         )
     `);
+    await db.query("ALTER TABLE segito_kerdesek ADD COLUMN IF NOT EXISTS tema TEXT");
+    await db.query("ALTER TABLE segito_kerdesek ADD COLUMN IF NOT EXISTS jo TEXT");
 
     // Figyelt keresések más hirdetési oldalakon (az admin menti el)
     await db.query(`

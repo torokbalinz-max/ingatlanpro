@@ -1,0 +1,93 @@
+/* ============================================================
+   v32 (2026-12-29)
+     1. a Kezdőképernyőről indított oldal: az állapotsáv (óra, akku) ne takarja a fejlécet
+     2. a segítő („Kérdezz”) ablaka
+   ============================================================ */
+
+/* ==================== 1. KEZDŐKÉPERNYŐRŐL INDÍTVA (iPad, iPhone) ====================
+   Itt az oldal az állapotsáv alá is kiterjed. Az index.html elején lévő rövid szkript
+   teszi rá az ipApp jelet; böngészőben megnyitva ebből semmi nem él.
+   --ip-safe-min: iPaden 32px, ha a rendszer nem mondja meg a sáv magasságát. */
+
+html.ipApp {
+    --ip-safe-top: max(env(safe-area-inset-top, 0px), var(--ip-safe-min, 0px));
+    --ip-nav-h: calc(64px + var(--ip-safe-top));    /* minden tapadó elem ehhez igazodik */
+}
+html.ipApp body {
+    padding-top: var(--ip-safe-top);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+}
+/* görgetéskor a tartalom ne menjen az óra alá */
+html.ipApp body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto 0;
+    height: var(--ip-safe-top);
+    z-index: 1031;
+    background: var(--ip-bg);
+    pointer-events: none;
+}
+html.ipApp .appNav { top: var(--ip-safe-top); }
+
+/* ablakok, teljes képernyős rétegek */
+html.ipApp .modal { padding-top: var(--ip-safe-top); }
+html.ipApp .locPicker.locFull { padding-top: calc(.75rem + var(--ip-safe-top)); }
+
+@media (max-width: 991.98px) {
+    html.ipApp .wkFoFej { top: var(--ip-safe-top); }
+    html.ipApp .wkTomeg { top: calc(60px + var(--ip-safe-top)); }
+}
+
+/* ==================== 2. A SEGÍTŐ ABLAKA ==================== */
+
+.ipChat { width: min(420px, calc(100vw - 2rem)); height: min(700px, calc(100dvh - 120px - var(--ip-safe-top, 0px))); }
+.ipChat:focus { outline: 0; }
+.ipChatHeadText small { display: block; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ipChatHeadText h2 { line-height: 1.25; }
+
+.ipChatMsg { max-width: 92%; }
+.ipChatBubble i { font-style: normal; font-weight: 600; }
+.ipChatBubble ol li + li, .ipChatBubble ul li + li { margin-top: .3rem; }
+
+/* a harmadik kártya széle kilátszik: látni, hogy van tovább */
+.ipChatCard { flex: 0 0 150px; width: 150px; }
+
+/* A felkínált kérdések: ezek kérdeznek, a fölöttük lévő gombok odavisznek */
+.ipChatNext { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; margin-top: .7rem; }
+.ipChatNextCim { color: var(--c-muted); font-size: .82rem; font-weight: 500; }
+.ipChatNext .ipChatSug, .ipChatSugs .ipChatSug { min-height: 38px; line-height: 1.3; border-radius: 16px; }
+.ipChatNext .ipChatSug { border-style: dashed; }
+.ipChatNext .ipChatSug:hover { border-style: solid; }
+.ipChatSug:focus-visible, .ipChatNot:focus-visible { outline: 2px solid var(--c-acc); outline-offset: 2px; }
+
+.ipChatNot {
+    align-self: flex-start;
+    min-height: 32px;
+    margin-top: .35rem;
+    padding: .2rem .1rem;
+    border: 0;
+    background: none;
+    color: var(--c-muted);
+    font-size: .8rem;
+    text-decoration: underline;
+    text-decoration-color: var(--c-line);
+    text-underline-offset: 3px;
+}
+.ipChatNot:hover { color: var(--c-text); text-decoration-color: currentColor; }
+
+/* érintőképernyőn nagyobb célpontok; 16px alatti mezőre az iPhone ránagyít */
+@media (pointer: coarse) {
+    .ipChatSug, .ipChatBtn { min-height: 44px; }
+    .ipChatNot { min-height: 40px; }
+    .ipChatIconBtn { width: 42px; height: 42px; }
+    .ipChatForm textarea { font-size: 16px; }
+}
+
+@media (max-width: 991.98px) {
+    .ipChat { height: min(700px, calc(100dvh - 170px - var(--ip-safe-top, 0px))); }
+}
+@media (max-width: 575.98px) {
+    .ipChat { width: 100%; height: 100dvh; }
+    html.ipApp .ipChatHead { padding-top: calc(.85rem + var(--ip-safe-top)); }
+}
