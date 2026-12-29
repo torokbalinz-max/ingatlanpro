@@ -55,6 +55,18 @@ async function onellenorzes() {
         const v = await segito._belso.temaValasz(t, n, c, { ismet });
         if (!v.valasz || /=>|\$\{|undefined|\bnull\b|NaN|\{#?\w+\}/.test(v.valasz + v.gombok.map(g => g.cim).join())) hibak.push(`${t.id} (${n}${ismet ? ", újra" : ""}): hibás válasz: ${String(v.valasz).slice(0, 80)}`);
     }
+    // a rövid visszakérdezések válaszai (visszakerdesek.js)
+    const { V, ALAP } = require("../server/services/segito/visszakerdesek");
+    const szoveg = (hol, l) => l.forEach((x, i) => { const s = T.kitolt(x, NYELVEK[i]).replace(/\{[tns]\}/g, ""); if (!s || /\{#?\w+\}|undefined/.test(s)) hibak.push(`${hol} (${NYELVEK[i]}): hibás szöveg: ${s.slice(0, 80)}`); });
+    Object.entries(ALAP).forEach(([k, l]) => szoveg("alap." + k, l));
+    Object.entries(V).forEach(([id, v]) => {
+        if (!id.startsWith("*") && !T.tema(id)) hibak.push("visszakérdezés: nincs ilyen téma: " + id);
+        [...Object.entries(v).filter(([k]) => !["ha", "lepesek"].includes(k)), ...(v.ha || []).map(([, x]) => ["ha", x]), ...(v.lepesek || []).map(x => ["lepes", x])].forEach(([k, x]) => {
+            if (Array.isArray(x)) return x.length === 3 ? szoveg(`${id}~${k}`, x) : hibak.push(`${id}~${k}: nem három nyelvű`);
+            const [cel, k2] = x.slice(1).split("|")[0].split("~");
+            if (k2 ? !Array.isArray((V[cel] || {})[k2]) : !T.tema(cel)) hibak.push(`${id}~${k}: rossz hivatkozás: ${x}`);
+        });
+    });
     const ids = T.TEMAK.map(t => t.id);
     ids.filter((x, i) => ids.indexOf(x) !== i).forEach(x => hibak.push("kétszer szerepel: " + x));
     return hibak;

@@ -180,9 +180,9 @@ module.exports = [
         minta: "VISSZAVON AJANLAT | LEMOND AJANLAT | TOROL AJANLAT | MODOSIT AJANLAT | VISSZAVON AJANLAT HOL",
         pelda: { hu: "meggondoltam magam az ajanlattal | rossz osszeget irtam az ajanlatba", ro: "m am razgandit cu oferta | am scris suma gresita in oferta", en: "i changed my mind about my offer | i entered the wrong amount in the offer" },
         v: [
-            "**{menuFiok} → {acNav_ugyek} → {acNav_ajanlatok}**: az ajánlatodnál **{ofWithdraw}**. Bármikor megteheted, következménye nincs. Ha más összeget adnál, vond vissza, és tegyél újat.",
-            "**{menuFiok} → {acNav_ugyek} → {acNav_ajanlatok}**: la oferta ta **{ofWithdraw}**. O poți face oricând, fără consecințe. Dacă vrei altă sumă, retrage-o și fă una nouă.",
-            "**{menuFiok} → {acNav_ugyek} → {acNav_ajanlatok}**: press **{ofWithdraw}** at your offer. You can do this at any time without consequences. To change the amount, withdraw it and make a new one."
+            "**{menuFiok} → {acNav_ugyek} → {acNav_ajanlatok}**: az ajánlatodnál **{ofWithdraw}**. Addig teheted meg, amíg el nem fogadták, és következménye nincs. Ha más összeget adnál, vond vissza, és tegyél újat.",
+            "**{menuFiok} → {acNav_ugyek} → {acNav_ajanlatok}**: la oferta ta **{ofWithdraw}**. O poți face până este acceptată, fără consecințe. Dacă vrei altă sumă, retrage-o și fă una nouă.",
+            "**{menuFiok} → {acNav_ugyek} → {acNav_ajanlatok}**: press **{ofWithdraw}** at your offer. You can do this until it is accepted, without consequences. To change the amount, withdraw it and make a new one."
         ],
         gomb: [["{acNav_ajanlatok}", "fiok/ajanlatok"]],
         rokon: ["ajanlat-tesz", "ajanlat-kotelez"]
@@ -212,9 +212,9 @@ module.exports = [
         minta: "KOTELEZO AJANLAT | KELL AJANLAT VESZ | KELL AJANLAT | KOTELEZO AJANLAT ELFOGAD | KOTELEZO FOGLAL | KOTELEZO MEGTEKINTES | KOTELEZO AJANLAT VESZ | ELFOGAD AJANLAT ELAD KELL | ELFOGAD AJANLAT KELL | ELFOGAD AJANLAT ELAD | KOTELEZO ELFOGAD AJANLAT ELAD",
         pelda: { hu: "ha ajanlatot teszek meg kell vennem | kotelezo ervenyu az ajanlat", ro: "daca fac oferta trebuie sa cumpar | oferta este obligatorie", en: "do i have to buy if i make an offer | is the offer legally binding" },
         v: [
-            "Nem. Az ajánlat csak szándéknyilatkozat, bármikor visszavonhatod, és az elfogadása sem kötelez senkit. Az adásvétel csak a közjegyzőnél kötött szerződéssel jön létre.",
-            "Nu. Oferta este doar o declarație de intenție, o poți retrage oricând, iar acceptarea ei nu obligă pe nimeni. Vânzarea se încheie doar prin contract la notar.",
-            "No. An offer only states your intention, you can withdraw it at any time, and even accepting it binds nobody. A sale only happens with a contract signed at the notary."
+            "Nem. Az ajánlat csak szándéknyilatkozat, amíg el nem fogadták, visszavonhatod, és az elfogadása sem kötelez senkit. Az adásvétel csak a közjegyzőnél kötött szerződéssel jön létre.",
+            "Nu. Oferta este doar o declarație de intenție, o poți retrage până este acceptată, iar acceptarea ei nu obligă pe nimeni. Vânzarea se încheie doar prin contract la notar.",
+            "No. An offer only states your intention, you can withdraw it until it is accepted, and even accepting it binds nobody. A sale only happens with a contract signed at the notary."
         ],
         rokon: ["ajanlat-tesz", "vasarlas-menete"]
     },

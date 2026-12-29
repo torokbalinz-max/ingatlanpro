@@ -227,7 +227,7 @@ const KIVANSAG = [
     [/\b(garazs\w*|parkol\w*|garaj\w*|parcare\w*|garage|parking)/, { hu: "garázs, parkoló", ro: "garaj, parcare", en: "garage, parking" }],
     [/\b(butor\w*|mobilat\w*|furnish\w*)/, { hu: "bútorozott", ro: "mobilat", en: "furnished" }],
     [/\b(kutya\w*|kisallat\w*|allatbarat\w*|animale|caine|pet|pets|dog)\b/, { hu: "kisállat hozható", ro: "animale acceptate", en: "pets allowed" }],
-    [/\b(kertes|kerttel|kertje|gradina\w*|curte|garden|yard)\b/, { hu: "kert", ro: "grădină, curte", en: "garden" }],
+    [/\b(kertes|kerttel|kertje|udvarral|udvaros|gradina\w*|curte|garden|yard)\b/, { hu: "kert", ro: "grădină, curte", en: "garden" }],
     [/\b(gazfut\w*|hocentral\w*|sajat futes\w*|centrala\w*|central heating)/, { hu: "fűtés módja", ro: "tipul încălzirii", en: "heating type" }],
     [/\b(tomb\w* nelkul|panel\w*|tegla\w*|caramida|brick)/, { hu: "építőanyag", ro: "materialul clădirii", en: "building material" }]
 ];

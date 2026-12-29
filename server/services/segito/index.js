@@ -10,15 +10,19 @@
 //    kereso.js     hirdetéskeresés, piaci árak, becslés a saját adatbázisból
 //    hirdetes.js   kérdés az épp megnyitott hirdetésről („hány szobás?”)
 //    oldalak.js    a menüpontok a saját nevükön („hol van a Súgó?”)
+//    fonal.js      a beszélgetés fonala: miről van szó, és mit kérdez a „meddig tart?”
+//    visszakerdesek.js  rövid válaszok témánként a rövid visszakérdezésekre
 //    sajat.js      a belépett felhasználó saját adatai, élő árak, elérhetőség
 //
 //  Egy kérdés útja (kerdesre):
 //    1. a felkínált gombot nyomta meg        -> az a téma
 //    2. köszönés, „nem erre gondoltam”, IP-kód
-//    3. a megnyitott hirdetésről kérdez -> hirdetes.js; hirdetést keres, árat vagy
+//    3. rövid visszakérdezés arra, amiről eddig szó volt („és mennyibe kerül?”) -> fonal.js;
+//       a megnyitott hirdetésről kérdez -> hirdetes.js; hirdetést keres, árat vagy
 //       becslést kér -> kereso.js
 //    4. a legvalószínűbb téma; ha a mondat félkész, az előző témával kiegészítve
-//       („De le akarom mondani” az előfizetésről szóló válasz után)
+//       („De le akarom mondani” az előfizetésről szóló válasz után); ha nincs benne, miről
+//       szól, a beszélgetéshez közeli témák előnyt kapnak
 //    5. ha nem egészen biztos, a válasz alatt a többi lehetőséget is felkínálja; ha
 //       bizonytalan, visszakérdez; ha nem érti, megmondja
 //    Amiben bizonytalan volt vagy tévedett, azt név nélkül felírja az adminnak, azzal
@@ -32,6 +36,7 @@ const tanul = require("./tanul");
 const K = require("./kereso");
 const H = require("./hirdetes");
 const O = require("./oldalak");
+const F = require("./fonal");
 const { sajat, elerhetoseg } = require("./sajat");
 
 const NYELVEK = ny.NYELVEK;
@@ -82,12 +87,13 @@ const TX = {
 // ===================== NYELV =====================
 
 // Milyen nyelven kérdezett: hány szavát ismerjük fel; kétség esetén a beszélgetésé
-function nyelvKeres(szoveg, alap) {
+// kozben: egy beszélgetés közepén egy-két szó („pdf-ben?”) ne váltson nyelvet
+function nyelvKeres(szoveg, alap, kozben) {
     const sz = ny.szavakra(szoveg).slice(0, 40).filter(w => !/^\d+$/.test(w));
     const p = {};
     NYELVEK.forEach(n => {
         const S = ny.SZOTAR[n];
-        p[n] = n === alap ? 0.7 : 0;
+        p[n] = n === alap ? (kozben && sz.length <= 3 ? 1.3 : 0.7) : 0;
         const e = ny.elemez(szoveg, n);
         e.f.forEach((v, k) => { if (ny.FAJTA[k] && v === 1) p[n] += 1; });
         sz.forEach(w => { const a = ny.alak(w, n); if (S.toltelek.has(a)) p[n] += 0.8; else if (S.ismert.has(a)) p[n] += 0.35; });
@@ -137,11 +143,13 @@ const JAVASLAT = {
 };
 
 // Félkész kérdés kiegészítése az előző témával; null, ha nem folytatás
+const ertheto = (e, n) => e.szavak.some(w => ny.SZOTAR[n].ismert.has(w) || tanul.ismert(w, n)) || [...e.f.keys()].some(k => ny.FAJTA[k]);
+
 function kiegeszit(e, elozo, szoveg, n) {
     const m = mag(elozo);
     if (!m || e.szavak.length > 9) return null;
     // csupa értelmetlen szó („asdf qwer”): nem folytatás
-    if (!e.szavak.some(w => ny.SZOTAR[n].ismert.has(w) || tanul.ismert(w, n)) && ![...e.f.keys()].some(k => ny.FAJTA[k])) return null;
+    if (!ertheto(e, n)) return null;
     const uj = { f: new Map(e.f), tars: e.tars, szavak: e.szavak };
     const tesz = (l, ero) => l.forEach(k => { if (!uj.f.has(k)) uj.f.set(k, ero); });
     const targy = [...m.targy], muv = [...m.muv], jel = [...m.jel];
@@ -225,12 +233,17 @@ const ERTEK = /\b(mennyit er\b|mennyit erhet|mennyit erne|ertekbecs\w*|ertekbecs
 const PIAC = /\b(mennyi\w*( \w+){0,4} (negyzetmeter|negyzetmetere|m2|nm)|(cat|pret\w*)( \w+){0,3} metru\w* patrat\w*|(price|cost|much)( \w+){0,4} (square met\w*|sqm|m2)|negyzetmeterar\w*|negyzetmeter ar\w*|atlagar\w*|atlagos ar\w*|m2 ar\w*|nm ar\w*|ingatlanar\w*|lakasar\w*|hazar(ak|ai|akat)?|telekar\w*|berleti dij\w*|alberletar\w*|pret\w* mediu|pret\w* pe m\w*|preturi\w* la|chiria medie|average price|price per|prices in|rent prices)\b/;
 
 // A korábbi keresések feltételei, ha a beszélgetés arról szólt
-async function elozoKereses(uzenetek) {
+// Egy rövid szűkítés („3 szobás is van?”) a legutóbbi kereséshez tartozik, akármi volt közben
+const szukites = (szoveg, e) => ny.szavakra(szoveg).length <= 6 && !e.f.has("HOGYAN") && K.konkret(K.feltetelek(szoveg)) > 0;
+
+async function elozoKereses(uzenetek, mindig) {
     let e = null;
     for (let i = 0; i < uzenetek.length - 1; i++) {
         const m = uzenetek[i], v = uzenetek[i + 1];
         if (m.role !== "user" || !v || v.role !== "assistant") continue;
-        if (!/^\*(kereses|piac)/.test(v.tema || "")) { if (v.tema) e = null; continue; }
+        // egy közbeszúrt „ingyen van?” vagy „köszi” után a keresés még folytatható
+        if (F.vanSzempont(v.tema) || (T.tema(v.tema) || {}).beszelgetes) continue;
+        if (!/^\*(kereses|piac)/.test(v.tema || "")) { if (v.tema && !mindig) e = null; continue; }
         const f = K.feltetelek(m.content), h = await K.helyKeres(m.content);
         if (h.falu) f.falu = h.falu;
         e = folytat(f, h.varosok[0], e, null);
@@ -242,6 +255,8 @@ async function elozoKereses(uzenetek) {
 function folytat(f, varos, elozo, alapVaros) {
     if (!elozo) return { f, varos: varos || alapVaros, keruletek: [] };
     const uj = { ...elozo.f, ...f };
+    // kiadónál a „400 euróig” havi díj, nem négyszázezer
+    if ((uj.ugylet === "kiado") && !f.ugylet) ["min_ar", "max_ar"].forEach(k => { if (f[k] >= 20000 && f[k] % 1000 === 0) { f[k] /= 1000; uj[k] = f[k]; } });
     // eladóról kiadóra váltva az ár mást jelent
     const ugyanaz = !f.ugylet || f.ugylet === (elozo.f.ugylet || "elado");
     Object.entries(K.CSOPORT).forEach(([k, l]) => {
@@ -274,7 +289,7 @@ async function ingatlanos(szoveg, e, legjobb, uzenetek, n, c, nezelodik) {
     const folytatas = !!utolso && /^\*(kereses|piac)/.test(utolso.tema || "") && e.szavak.length <= 7 && !hogyan;
     if (mas.length && !(ertek && f.nm) && !(folytatas && (konk || f.rendezes || f.tipus))) return null;
 
-    const elozo = await elozoKereses(uzenetek);
+    const elozo = await elozoKereses(uzenetek, szukites(szoveg, e));
     const varosok = h.varosok.length ? h.varosok : f.falu ? [await K.kornyeke(f.falu)] : c.varos ? [c.varos] : [];
     const mondta = van("KERES") || van("VESZ") || van("BEREL") || /\b(van|vannak|mutass\w*|mutasd|arata\w*|aveti|exista|vreau|show|any|got)\b/.test(t);
     const ismeretlen = h.ismeretlen && (f.tipus || konk || ertek || van("AR") || mondta || van("NEM_LATSZIK") || e.szavak.length <= 2);
@@ -389,12 +404,112 @@ const VALASZOL = 0.5, BIZTOS = 0.9, KINAL = 0.04, EROS = 0.78;
 // Ezeknél a témáknál a mondat szólhat egyszerű hirdetéskeresésről vagy árról is
 const LEHET_KERESES = new Set(["kereses", "vasarlas-menete", "arak", "igeny-valasz", "igeny", "ertekbecslo", "falvak", "szurok", "nincs-varos", "hany-hirdetes", "mennyit-kerjek", "kepek", "statisztika", "artrend", "nezet", "elozmenyek", "forras", "frissesseg", "eladnam", "median", "kert-ar", "terkep"]);
 
+// Egy hosszabb mondat is az előzőhöz tartozik, ha így kezdődik vagy visszautal rá
+const VISSZAUTAL = {
+    hu: /^(es|de|csak|akkor|vagy|meg|na|jo)\b|\b(rajta|ra|rola|benne|belole|hozza|vele|erte|ettol|ezzel|ezt|azt|ez|emiatt)\b/,
+    ro: /^(si|dar|doar|atunci|sau|iar)\b|\b(asta|aceasta|el|ea|pe el|cu el|despre)\b/,
+    en: /^(and|but|only|just|then|or|so|what about|how about)\b|\b(it|that|this|them)\b/
+};
+
+const vanLepes = (t, n, c) => !!(F.reszletes(t.id, n) || t.tobb || F.lepes(t.id, { t: "1" }, c, n));
+
+// Van-e a mondatban biztosan felismert saját tárgy (a 0,85-ös csak sejtés: elírás, rokon szó)
+const erosTargy = e => [...e.targy].some(k => e.f.get(k) === 1);
+
+// Amiről szó van, ahhoz közeli témák: a rokonai, és ahova a rövid válaszai vezetnek
+let KOZEL = null;
+function kozeli(id) {
+    if (!KOZEL) {
+        KOZEL = new Map();
+        const fel = (a, b) => { if (!T.tema(b) || a === b) return; if (!KOZEL.has(a)) KOZEL.set(a, new Set()); KOZEL.get(a).add(b); };
+        T.TEMAK.filter(t => !t.kerdez && !t.beszelgetes).forEach(t => (t.rokon || []).forEach(x => { fel(t.id, x); fel(x, t.id); }));
+        Object.entries(F.V).forEach(([a, v]) => [...Object.values(v), ...(v.ha || []).map(x => x[1])].forEach(x => { if (typeof x === "string") fel(a, x.slice(1).split(/[|~]/)[0]); }));
+    }
+    return KOZEL.get(id) || new Set();
+}
+
+// Ha a kérdésben nincs benne, miről szól, a beszélgetéshez közeli témák előnyt kapnak
+const ELONY = 6;
+function kozelebb(r, targyak) {
+    const k = new Set(targyak.flatMap(x => [...(x.t ? [x.id] : []), ...kozeli(x.id)]));
+    if (!k.size) return r;
+    const uj = r.map(y => ({ ...y, p: y.p * (y.t && k.has(y.t.id) ? ELONY : 1) })), ossz = uj.reduce((a, y) => a + y.p, 0) || 1;
+    return uj.map(y => ({ ...y, p: y.p / ossz })).sort((a, b) => b.p - a.p);
+}
+
+// Rövid visszakérdezés: a visszakerdesek.js válasza ahhoz, amiről szó van
+async function visszakerdez(szoveg, e, a, targyak, utolsoTema, n, c) {
+
+    if (!targyak.length || ny.szavakra(szoveg).length > 10) return null;
+    const i = sorszam[n], t = ny.szavakra(szoveg).join(" "), most = targyak[0];
+    const kesz = async (x, k, szoveg) => {
+        const tema = x.t ? await temaValasz(x.t, n, { ...c, lap: null }) : null;
+        return { ny: n, tema: `${x.id}~${k}`, valasz: T.kitolt(szoveg, n), gombok: tema ? tema.gombok.slice(0, 1) : [], valaszok: tema ? tema.valaszok.filter(y => y.tema !== x.id) : [], biztos: true };
+    };
+    const felel = async (x, k, v) => {
+        if (Array.isArray(v)) return kesz(x, k, v[i]);
+        if (v.startsWith("@")) { const cel = T.tema(v.slice(1)); return temaValasz(cel, n, c, { ismet: utolsoTema === cel.id && !/^(kapcsolat|bejelentes)$/.test(cel.id) }); }
+        const [cel, szavak] = v.slice(1).split("|");
+        if (cel.includes("~")) { const [id, k2] = cel.split("~"); return kesz(x, k, F.V[id][k2][i]); }
+        return { ...await temaValasz(T.tema(cel), n, { ...c, kerdes: `${t} ${szavak || ""}` }, { elol: (elol => (elol ? elol[i] : ""))(F.ertek(x.id, k + "Elol")) }), tema: `${x.id}~${k}`, biztos: true };
+    };
+
+    if (F.ERTEM.test(t)) return { ny: n, tema: `${most.id}~ertem`, valasz: F.ALAP.ertem[i], gombok: [], valaszok: [] };
+
+    // csak ennél a témánál szokásos kérdés; egy teljes új kérdés („hogyan törlöm a képet”) nem az
+    const teljes = e.targy.size && (e.f.has("HOGYAN") || e.f.has("HOL")) && a.t && a.p >= 0.5;
+    const db = ny.szavakra(szoveg).length, visszautal = VISSZAUTAL[n].test(t);
+    const masrol = !visszautal && db > 3 && e.targy.size && a.t && a.p >= (db > 4 ? 0.6 : 0.9) && !targyak.some(x => x.t === a.t);
+    if (!teljes && !masrol) for (const x of targyak) {
+        const v = F.sajatos(x.id, t);
+        if (v && !(v[0] === "@" && v.slice(1) === most.id)) return felel(x, "sajat", v);
+    }
+
+    const s = F.szempontja(szoveg, n);
+    if (!s) return null;
+    if (s.k === "hogyan") { if (s.marad.length || !most.t || !vanLepes(most.t, n, c)) return null; s.k = "resz"; }
+    // ismert szó, ami semelyik témát nem jelenti („szóltok előtte?”)
+    const semleges = w => s.marad.length <= 2 && a.p < 0.85 && (ny.SZOTAR[n].ismert.has(ny.alak(w, n)) || tanul.ismert(ny.alak(w, n), n));
+    // a mondatban maradt szavak is arról szólnak-e, amiről a beszélgetés
+    const illik = x => !s.marad.length || (x.t && (m => m && s.marad.every(w => { const l = [...ny.elemez(w, n).f].filter(([k, v]) => ny.FAJTA[k] && v === 1).map(([k]) => k); return l.length ? l.every(k => m.f.has(k)) : semleges(w); }))(mag(x.t)));
+    const l = targyak.filter(illik);
+    if (!l.length) return null;
+    // egy hirdetés oldalán a „mennyibe kerül?” inkább az ingatlan ára
+    const helyi = c.lap && ["ar", "hol", "ido", "hany", "kell"].includes(s.k) && !/\b(ingyen\w*|gratis|gratuit\w*|free)\b/.test(t);
+    if (helyi && !(l[0].t && F.ertek(l[0].id, s.k) && !LAP_TEMA.has(l[0].id))) return null;
+
+    if (s.k === "lepes" || s.k === "resz") {
+        for (const x of l) {
+            const v = s.k === "lepes" ? F.lepes(x.id, s, c, n) : F.reszletes(x.id, n);
+            if (v) return kesz(x, s.k, v);
+        }
+        if (!l[0].t || s.k === "lepes") return null;
+        return { ...await temaValasz(l[0].t, n, { ...c, lap: null }, { ismet: true }), tema: `${l[0].id}~resz` };
+    }
+    for (const x of l) { const v = F.ertek(x.id, s.k); if (v && utolsoTema !== `${x.id}~${s.k}`) return felel(x, s.k, v); }
+    // a rendes úton biztos válasz van rá („és hol látom a számlát?”)
+    if (s.marad.length && a.t && !a.t.kerdez && a.p >= 0.85) return null;
+    for (const x of l) { const v = F.altalanos(x.id, s.k, c); if (v) return kesz(x, s.k, v[i]); }
+    if (s.k === "nemmegy" || s.k === "hol") {
+        const x = l.find(y => y.t && elintezheto(y.t));
+        if (x) return { ...await temaValasz(x.t, n, c, { ismet: true }), biztos: true };
+        // csak elolvasni való téma: a válaszában benne van, hol
+        if (s.k === "hol" && l[0].t && !l[0].t.sajat) return { ...await temaValasz(l[0].t, n, c), biztos: true };
+    }
+    return null;
+
+}
+
 async function kerdesre(szoveg, uzenetek, c) {
 
-    const n = nyelvKeres(szoveg, c.lang), x = TX[n];
+    const n = nyelvKeres(szoveg, c.lang, uzenetek.length > 1), x = TX[n];
     const t = ny.szavakra(szoveg).join(" ");
     const bot = uzenetek.filter(m => m.role === "assistant");
-    const elozoTema = (bot[bot.length - 1] || {}).tema, elozo = T.tema(elozoTema) || null;
+    const utolsoTema = (bot[bot.length - 1] || {}).tema, elozoTema = F.alap(utolsoTema);
+    // miről van szó: az előző válasz témája, egy „köszi” után is az, ami előtte volt
+    const targyak = F.targyak(uzenetek.slice(0, -1), n);
+    const kozben = T.tema(elozoTema);
+    const elozo = (kozben && !kozben.beszelgetes ? kozben : (targyak[0] || {}).t) || null;
     const elozoKerdes = [...uzenetek.slice(0, -1)].reverse().find(m => m.role === "user");
     c.kerdes = t;       // a saját adatoknál számít, pontosan mit kérdezett (sajat.js: árak)
 
@@ -415,19 +530,37 @@ async function kerdesre(szoveg, uzenetek, c) {
     const besz = T.TEMAK.find(y => y.egesz && y.egesz[n] && y.egesz[n].test(t) && !(y.nem && y.nem.test(t)));
     if (besz && !(["sertes", "mas-tema"].includes(besz.id) && elso().t && elso().p >= EROS)) return temaValasz(besz, n, c, { ismet: elozo === besz && besz.id === "sertes" });
 
+    // ---- rövid visszakérdezés arra, amiről szó van („és mennyibe kerül?”) ----
+    const vissza = kozben && kozben.kerdez || /^\*(talan|nemez|nemtudom)$/.test(elozoTema) ? null : await visszakerdez(szoveg, e, elso(), targyak, utolsoTema, n, c);
+    if (vissza) return vissza;
+
     // ---- az épp megnyitott hirdetésről kérdez ----
     const lap = await lapRol(szoveg, e, elso(), elozo, elozoTema, n, c);
     if (lap) return lap;
 
+    // ---- mi kérdeztünk vissza („Miben segíthetek az irodával?”): a felkínáltak közül válasszon ----
+    if (kozben && kozben.kerdez && elozoKerdes && ny.szavakra(szoveg).length <= 5) {
+        const l = T.rangsor(ny.elemez(elozoKerdes.content + ". " + szoveg, n), n, c).filter(y => y.t && (kozben.valaszok || []).includes(y.t.id));
+        const magaban = r.find(y => y.t && l[0] && y.t === l[0].t);
+        if (l[0] && l[0].p >= 0.4 && magaban && (magaban.p >= 0.02 || magaban.s >= 0.5)) return { ...await temaValasz(l[0].t, n, c), biztos: true };
+    }
+
+    const onmaga = elso();      // amit a mondat egyedül, az előzmény nélkül jelent
+    const helyes = !e.targy.size && targyak.length && await K.helyKeres(szoveg).then(y => y.varosok.length > 0 || !!y.falu);
+    const szukit = helyes || szukites(szoveg, e) && bot.some(m => /^\*(kereses|piac)/.test(m.tema || ""));
+    const targytalan = targyak.length && !szukit && !erosTargy(e) && e.szavak.length <= 6 && !(kozben && kozben.kerdez);
+    if (targytalan) r = kozelebb(r, targyak);
+
     // ---- folytatás: a hiányzó fél az előző témából vagy az előző kérdésből ----
     let folyt = false;
-    const e2 = elozo && kiegeszit(e, elozo, szoveg, n);
+    const e2 = !szukit && elozo && kiegeszit(e, elozo, szoveg, n);
     if (e2) {
         // a kiegészített mondat és a két kérdés együtt: a kettő átlaga dönt
         // (ha új tárgyról kérdez, „és az ajánlataim?”, az előző kérdés már nem számít)
         const suly = e.targy.size ? 0.9 : 0.6;
         const kulon = T.rangsor(e2, n, c), egyutt = new Map(T.rangsor(ny.elemez((elozoKerdes ? elozoKerdes.content + ". " : "") + szoveg, n), n, c).map(y => [y.t, y.p]));
-        const r2 = kulon.filter(y => y.t && !y.t.kerdez).map(y => ({ ...y, p: suly * y.p + (1 - suly) * (egyutt.get(y.t) || 0) })).sort((p, q) => q.p - p.p);
+        let r2 = kulon.filter(y => y.t && !y.t.kerdez).map(y => ({ ...y, p: suly * y.p + (1 - suly) * (egyutt.get(y.t) || 0) })).sort((p, q) => q.p - p.p);
+        if (targytalan) r2 = kozelebb(r2, targyak);
         const a = elso(), onallo = [...e.muv].some(k => ONALLO.has(k)) || (e.targy.size && !elozo.kerdez);
         const teljes = a.t && !a.t.kerdez && ((onallo && a.p >= 0.6) || (!e.muv.size && !e.targy.size && a.p >= 0.85));
         if (r2[0] && r2[0].p >= 0.35 && !teljes) {
@@ -435,9 +568,11 @@ async function kerdesre(szoveg, uzenetek, c) {
             // „és mennyibe kerül?” a kiemelés után: a kiemelés ára
             if (elozoKerdes) c.kerdes += " " + ny.szavakra(elozoKerdes.content).join(" ");
         }
-    } else if (/^\*(talan|nemtudom|nemez|sugo)$/.test(elozoTema || "") && elozoKerdes && !elozoKerdes.tema && elso().p < 0.6) {
-        const r2 = T.rangsor(ny.elemez(elozoKerdes.content + ". " + szoveg, n), n, c);
-        if (r2[0] && r2[0].t && r2[0].p > elso().p + 0.1) r = r2;
+    } else if (/^\*(talan|nemtudom|nemez|sugo)$/.test(elozoTema || "") && elozoKerdes && !elozoKerdes.tema) {
+        // „a hirdetésemről lenne szó” → „törölni szeretném”: a tárgyat már megmondta
+        const elobb = !erosTargy(e) && erosTargy(ny.elemez(elozoKerdes.content, n));
+        const r2 = elobb || elso().p < 0.6 ? T.rangsor(ny.elemez(elozoKerdes.content + ". " + szoveg, n), n, c) : [];
+        if (r2[0] && r2[0].t && (r2[0].p > elso().p + 0.1 || (elobb && r2[0].p >= 0.4))) { r = r2; folyt = elobb && r2[0].p >= 0.4; }
     }
 
     // ---- hirdetés keresése, ár, becslés ----
@@ -466,12 +601,29 @@ async function kerdesre(szoveg, uzenetek, c) {
     // kettő közül biztosan az egyik („mennyibe kerül kiemelni”: árak vagy kiemelés): az elsőre
     // válaszol, a másikat felkínálja
     const ketto = a.p >= 0.35 && b.t && a.p + b.p >= 0.8;
+    // tudjuk, miről van szó, csak erre a kérdésre nincs válasz: ne mást kínáljunk, és ne is
+    // ugyanazt mondjuk újra
+    const nincs = async () => {
+        const miRol = targyak[0] && targyak[0].t;
+        if (!miRol || helyes || erosTargy(e) || e.szavak.length > 7 || (kozben && kozben.kerdez) || /^\*(talan|nemez)$/.test(elozoTema) || !ertheto(e, n)) return null;
+        // egyedül is érthető, és másról szól („átutalással is lehet?”, „mennyi 12-szer 8”)
+        if (onmaga.p >= VALASZOL && !onmaga.t) return temaValasz(T.tema("mas-tema"), n, c);
+        if (onmaga.p >= VALASZOL && onmaga.t !== miRol) return temaValasz(onmaga.t, n, c);
+        const l = valaszthatok([...new Set([...(miRol.rokon || []), ...(a.t && !a.t.kerdez && a.p >= 0.2 ? [a.t.id] : [])])], n, c, [miRol.id]).slice(0, 3);
+        return { ny: n, tema: miRol.id + "~nincs", nemTudta: true, valasz: T.kitolt(F.ALAP.nincs[sorszam[n]].replace("{t}", miRol.cim[sorszam[n]]), n), gombok: [], valaszok: [...l, ...valaszthatok(["kapcsolat"], n, c, l.map(y => y.tema))], bizonytalan: true };
+    };
+    const ujra = elozoKerdes && ny.szavakra(elozoKerdes.content).join(" ") === t;
+    // („le kell mondanom” a lemondás után ugyanaz a kérdés: a művelete is az)
+    const ugyanaz = e.muv.size && a.t && a.t.minta && T.lista(a.t.minta).some(m => { const x = ny.mintabol(m); return [...e.muv].every(k => x.muv.has(k)); });
+    if (folyt && !ugyanaz && a.t && a.t.id === elozoTema && !a.t.gond && !a.t.tobb && !ujra) { const v = await nincs(); if (v) return v; }
     if (a.t && (a.p >= VALASZOL || (a.p >= 0.3 && a.p >= 3 * b.p) || ketto)) {
-        const v = { ...await temaValasz(a.t, n, c, { ismet: elozo === a.t && !a.t.kerdez }), biztos: folyt || a.p >= EROS };
+        const v = { ...await temaValasz(a.t, n, c, { ismet: utolsoTema === a.t.id && !a.t.kerdez }), biztos: folyt || a.p >= EROS };
         if ((a.p >= BIZTOS && !kezelo.length) || a.t.kerdez || !tobbi.length) return v;
         const l = valaszthatok(tobbi.slice(0, 3).map(y => y.t.id), n, c, [a.t.id]);
         return l.length ? { ...v, valaszok: l, valaszokCim: x.vagy } : v;
     }
+    const nv = await nincs();
+    if (nv) return nv;
     if (a.p >= 0.07) {
         const l = valaszthatok([...new Set([...(a.t && !a.t.kerdez ? [a] : []), ...tobbi])].slice(0, 4).map(y => y.t.id), n, c);
         if (l.length > 1) return { ny: n, tema: "*talan", valasz: x.talan, valaszok: [...l, ...valaszthatok(["kapcsolat"], n, c, l.map(y => y.tema))], gombok: [], bizonytalan: true };
@@ -489,6 +641,7 @@ async function kerdesre(szoveg, uzenetek, c) {
 
 // „hol van a Súgó?”, „statisztikák”: ha a válasz nem vinne oda, ahová a neve szerint kéri
 function menupont(v, szoveg, c) {
+    if (F.vanSzempont(v.tema)) return v;
     const admin = c.admin ? T.TEMAK.filter(t => t.admin).map(t => ({ cim: T.kitolt(t.cim[sorszam[v.ny]], v.ny), hova: t.gomb[0][1], szulo: "Admin" })) : [];
     const o = O.keres(szoveg, v.ny, c, admin);
     if (!o || (v.gombok || []).some(g => g.hova === o.hova)) return v;
@@ -500,7 +653,7 @@ function menupont(v, szoveg, c) {
 
 function nemEz(kerdes, uzenetek, n, c) {
     const x = TX[n];
-    const volt = uzenetek.map(m => m.tema).filter(Boolean);
+    const volt = uzenetek.map(m => F.alap(m.tema)).filter(Boolean);
     const l = T.rangsor(ny.elemez(kerdes, n), n, c).filter(y => y.t && !y.t.kerdez && !volt.includes(y.t.id) && (y.p >= 0.01 || y.s >= 0.5)).slice(0, 4);
     const el = elerhetoseg(c, n), v = valaszthatok(l.map(y => y.t.id), n, c);
     if (v.length) return { ny: n, tema: "*nemez", rosszValasz: kerdes, valasz: x.nemEz, gombok: [], valaszok: [...v, ...valaszthatok(["kapcsolat"], n, c, volt.concat(v.map(y => y.tema)))] };
@@ -591,7 +744,7 @@ async function valasz(be) {
     }
 
     // „Nem erre gondoltál?”: ahol úgyis választani kell, vagy csak köszöntünk, ott nincs értelme
-    const nemEzGomb = !!v.tema && !/^(\*(talan|nemtudom|nemez)$|\?)/.test(v.tema) && !(T.tema(v.tema) || {}).beszelgetes;
+    const nemEzGomb = !!v.tema && !/^(\*(talan|nemtudom|nemez)$|\?)|~(nincs|ertem)$/.test(v.tema) && !(T.tema(v.tema) || {}).beszelgetes;
 
     return { valasz: v.valasz, tema: v.tema, nemEzGomb, hirdetesek: v.hirdetesek || [], gombok: (v.gombok || []).slice(0, 3), valaszok: v.valaszok || [], valaszokCim: v.valaszokCim || null, ny: v.ny || c.lang, nemTudta: !!v.nemTudta, bizonytalan: !!v.bizonytalan };
 }

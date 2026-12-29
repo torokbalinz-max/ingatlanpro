@@ -485,6 +485,7 @@ module.exports = {
         fizetnek hogy jobban eszrevegyek | megeri kiemelni a hirdetest | egy hetig legyen az elso helyen | arany keretes hirdetes |
         fizetnek azert hogy tobb ember lassa | penzert elorebb lehet kerulni | hogyan lesz szembetunobb`,
     "latogatottsag": `
+        hol latom hanyan neztek meg a lakasom | hol latom hanyan lattak a hazam | hol nezhetem meg hanyan neztek meg a hirdetest | mennyien neztek a lakasomat hol latom |
         mennyien neztek meg | hany kattintas volt | latom hogy hanyan jartak a hirdetesemen | erdeklodik valaki a hirdetesem irant hol latom |
         hirdetesem statisztikaja | mennyi megtekintes | napi latogatok a hirdetesen | kedvencnek jeloltek hanyan | nezi valaki a hirdetesem |
         hanyan mentettek el a hazam | hol nezem meg hany latogato volt | meg tudom nezni ki nezte a hirdetesem | mennyien latjak a lakasom |
@@ -546,6 +547,7 @@ module.exports = {
         a szomszed hatvanezerert adta el en mennyit kerjek | nem akarok rosszul jarni az arral | kb mennyit lehet kapni egy ilyen hazert |
         mennyivel kezdjem az arat`,
     "gyorsabb-eladas": `
+        hogy lehet tobb erdeklodom | tobb erdeklodot szeretnek | hogyan jon tobb erdeklodo | keves az erdeklodo mit tegyek |
         nem hiv senki | fel eve nem kel el | mit rontok el a hirdetessel | hogy adjam el hamar | nincs erdeklodo | mitol lesz vonzobb a hirdetes |
         keves a megkereses | miert nem kel el a hazam | tippek eladashoz | senki nem ir a hirdetesemre | alig nezik | nem jelentkezik senki a hazra |
         mar harom honapja hirdetem es semmi | miert nem hivnak | nem kell senkinek a lakasom | hogy irjak jo hirdetest | mit irjak a leirasba |
@@ -1325,6 +1327,7 @@ module.exports = {
         elakadtam hol nezzem meg a leirast | van oktato anyag az oldalhoz | tanacsok a hasznalathoz | hol van az a resz ahol olvashatok a mukodesrol |
         leirast keresek | valami utmutato kellene`,
     "betumeret": `
+        hogyan lesz nagyobb a betu | nagyobb betuket szeretnek | hogyan legyenek nagyobbak a betuk | a betu nagyobb lehet |
         nem latom jol olyan apro a szoveg | kicsi a szoveg nem tudom elolvasni | rosszul latok lehet nagyobbra venni | nagyitas | betumeret allitasa |
         olvashatatlanul pici minden | idos vagyok es nem latom a betuket | lehet nagyobb a felirat | hogy lesz nagyobb az iras |
         nem ferek hozza szemuveg nelkul apro betuk | tul nagyok a betuk hogyan kicsinyitem | novelni a betuket | aprobetus az egesz nem latok |
